@@ -163,12 +163,23 @@ public class SoundRelayHandler {
 
     private static void handle(Level level, Vec3 sourcePos, @Nullable Holder<SoundEvent> sound,
                                float volume, float pitch) {
-        if (relayGuard || level.isClientSide || sound == null) {
+        if (sound == null) {
             return;
+        }
+        flush(level, collectOutputs(level, sourcePos, volume), sound.value(), pitch);
+    }
+
+    /**
+     * Resolve speaker outputs without playing them. Output volumes already include the input volume,
+     * microphone falloff and speaker clustering; callers must not multiply by the input volume again.
+     */
+    public static List<RelayOutput> collectOutputs(Level level, Vec3 sourcePos, float volume) {
+        if (relayGuard || level.isClientSide) {
+            return List.of();
         }
         int range = Config.MICROPHONE_RANGE.get();
         if (range <= 0) {
-            return;
+            return List.of();
         }
         ResourceKey<Level> dimension = level.dimension();
         Set<BlockPos> mics = microphonesIn(dimension);
@@ -176,7 +187,7 @@ public class SoundRelayHandler {
         boolean hasPlaced = mics != null && !mics.isEmpty();
         boolean hasMounted = mountedMics != null && !mountedMics.isEmpty();
         if (!hasPlaced && !hasMounted) {
-            return;
+            return List.of();
         }
 
         // Every microphone that heard the sound writes into the same map, so a speaker bound to several
@@ -206,7 +217,36 @@ public class SoundRelayHandler {
                 accumulate(level, heard, sourcePos, range, mic.position(), mic.boundSpeakers, volume);
             }
         }
-        flush(level, heard, sound.value(), pitch);
+        if (heard.isEmpty()) {
+            return List.of();
+        }
+        if (heard.size() == 1) {
+            Target only = heard.values().iterator().next();
+            return List.of(new RelayOutput(only.position, only.volume));
+        }
+        double radius = Config.SPEAKER_CLUSTER_RADIUS.get();
+        List<Cluster> clusters = new ArrayList<>(heard.size());
+        for (Target target : heard.values()) {
+            Cluster nearest = null;
+            double nearestD2 = radius * radius;
+            for (Cluster cluster : clusters) {
+                double d2 = cluster.position.distanceToSqr(target.position);
+                if (d2 <= nearestD2) {
+                    nearestD2 = d2;
+                    nearest = cluster;
+                }
+            }
+            if (nearest == null) {
+                clusters.add(new Cluster(target));
+            } else {
+                nearest.add(target);
+            }
+        }
+        List<RelayOutput> outputs = new ArrayList<>(clusters.size());
+        for (Cluster cluster : clusters) {
+            outputs.add(new RelayOutput(cluster.position, Math.min(1f, cluster.volume)));
+        }
+        return List.copyOf(outputs);
     }
 
     /**
@@ -252,41 +292,14 @@ public class SoundRelayHandler {
      * to the 1.0 a single sound can carry; beyond that the copies would only widen the broadcast range,
      * which {@link SoundEvent#getRange(float)} already caps.
      */
-    private static void flush(Level level, Map<BlockPos, Target> heard, SoundEvent sound, float pitch) {
-        if (heard.isEmpty()) {
-            return;
-        }
-        if (heard.size() == 1) {
-            // The common case: one speaker, nothing to group and nothing to allocate for it.
-            Target only = heard.values().iterator().next();
-            play(level, only.position, sound, only.volume, pitch);
-            return;
-        }
-        double radius = Config.SPEAKER_CLUSTER_RADIUS.get();
-        List<Cluster> clusters = new ArrayList<>(heard.size());
-        for (Target target : heard.values()) {
-            Cluster nearest = null;
-            // At radius 0 this still groups speakers standing in the same spot, and nothing else: a
-            // cluster is measured from its weighted centre, which only ever coincides with a member
-            // while it holds nothing else.
-            double nearestD2 = radius * radius;
-            for (Cluster cluster : clusters) {
-                double d2 = cluster.position.distanceToSqr(target.position);
-                if (d2 <= nearestD2) {
-                    nearestD2 = d2;
-                    nearest = cluster;
-                }
-            }
-            if (nearest == null) {
-                clusters.add(new Cluster(target));
-            } else {
-                nearest.add(target);
-            }
-        }
-        for (Cluster cluster : clusters) {
-            play(level, cluster.position, sound, Math.min(1f, cluster.volume), pitch);
+    private static void flush(Level level, List<RelayOutput> outputs, SoundEvent sound, float pitch) {
+        for (RelayOutput output : outputs) {
+            play(level, output.position(), sound, output.volume(), pitch);
         }
     }
+
+    /** A resolved speaker source and its replay volume. */
+    public record RelayOutput(Vec3 position, float volume) {}
 
     /**
      * Where a bound speaker is right now, or null when it does not play: a block entity standing in the

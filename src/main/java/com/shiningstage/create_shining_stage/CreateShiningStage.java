@@ -1,6 +1,7 @@
 package com.shiningstage.create_shining_stage;
 
 import com.mojang.logging.LogUtils;
+import com.shiningstage.create_shining_stage.compat.LimitlessConcertCompat;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.data.event.GatherDataEvent;
@@ -39,13 +40,21 @@ public final class CreateShiningStage {
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onLevelTick);
         MinecraftForge.EVENT_BUS.addListener(PositionZeroItemPolicy::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(StageLightingSettings::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.ServerTickEvent event) -> {
+            if (event.phase == net.minecraftforge.event.TickEvent.Phase.END) {
+                LimitlessConcertCompat.tick(event.getServer());
+            }
+        });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.LevelEvent.Unload event) -> {
             if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
                 SoundRelayHandler.clearDimension(level.dimension());
+                LimitlessConcertCompat.clearDimension(level.dimension());
             }
         });
-        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent event) ->
-            SoundRelayHandler.clearAll());
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent event) -> {
+            SoundRelayHandler.clearAll();
+            LimitlessConcertCompat.clearAll();
+        });
         context.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
