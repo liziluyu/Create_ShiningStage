@@ -5,6 +5,25 @@ plugins {
     id 'net.minecraftforge.gradle' version '6.0.54'
 }
 
+// Optional local Armourer's Workshop runtime mod: remap its release jar for dev runs.
+def localArmourersWorkshopRelease = layout.projectDirectory.file('run/local-mods/armourersworkshop-forge-1.20.1-3.2.0-beta.jar')
+if (localArmourersWorkshopRelease.asFile.isFile()) {
+    def localArmourersWorkshopMappings = tasks.register('downloadLocalArmourersWorkshopMappings', net.minecraftforge.gradle.mcp.tasks.DownloadMCPMappings) {
+        mappings.set("${mapping_channel}_${mapping_version}")
+        output.set(layout.buildDirectory.file('local-armourers-workshop/mappings.zip'))
+    }
+    def remapLocalArmourersWorkshop = tasks.register('remapLocalArmourersWorkshop', net.minecraftforge.gradle.userdev.tasks.RenameJarSrg2Mcp) {
+        input.set(localArmourersWorkshopRelease)
+        output.set(layout.projectDirectory.file('run/mods/armourersworkshop-forge-1.20.1-3.2.0-beta-dev.jar'))
+        mappings.set(localArmourersWorkshopMappings.flatMap { it.output })
+        signatureRemoval = true
+        doFirst { output.get().asFile.parentFile.mkdirs() }
+    }
+    tasks.matching { it.name in ['prepareRunClient', 'prepareRunServer'] }.configureEach {
+        dependsOn remapLocalArmourersWorkshop
+    }
+}
+
 configurations {
     localRuntime
     clientRuntime
