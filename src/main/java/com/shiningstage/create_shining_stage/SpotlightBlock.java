@@ -20,6 +20,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DirectionalBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -144,6 +145,12 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
         return state.setValue(FACING, beam).setValue(MODEL_FACING, modelFacing).setValue(ROTATION, 0);
     }
 
+    @Override
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
+            .setValue(MODEL_FACING, rotation.rotate(state.getValue(MODEL_FACING)));
+    }
+
     private static boolean isSideMounted(BlockState state) {
         MountType mount = state.getValue(MOUNT);
         return mount == MountType.SIDE_LEFT || mount == MountType.SIDE_RIGHT;
@@ -175,6 +182,19 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
 
     public static Vec3 beamDirection(BlockState state) {
         return rotateVector(state, Vec3.atLowerCornerOf(state.getValue(FACING).getNormal()));
+    }
+
+    /**
+     * The model's local horizontal cross-section axis: side-mounted and vertical beams use the
+     * attachment/model facing, while ordinary horizontal beams use their own facing. Applying the
+     * same state rotation as the housing keeps this axis aligned with the rendered lens.
+     */
+    public static Vec3 beamFrameX(BlockState state) {
+        Direction facing = state.getValue(FACING);
+        Direction tangent = isSideMounted(state) || facing.getAxis().isVertical()
+            ? state.getValue(MODEL_FACING).getClockWise()
+            : facing.getClockWise();
+        return rotateVector(state, Vec3.atLowerCornerOf(tangent.getNormal())).normalize();
     }
 
     public static ClipContext beamClipContext(BlockPos source, Vec3 start, Vec3 end) {

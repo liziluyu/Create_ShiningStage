@@ -32,7 +32,6 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 
 /** Beam BER retained as a compatibility stub; the independent AFTER_PARTICLES pass owns drawing. */
 @Mod.EventBusSubscriber(modid = CreateShiningStage.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -76,10 +75,13 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                 if (cached != null && cached.fixture.get() == fixture) FIXED_OCCLUSION.remove(pos);
                 continue;
             }
-            draw(minecraft.level, fixture.getBlockState(), pos, Vec3.atCenterOf(pos),
-                    SpotlightBlock.beamDirection(fixture.getBlockState()), fixture.getRange(),
+            var state = fixture.getBlockState();
+            Vec3 direction = SpotlightBlock.beamDirection(state).normalize();
+            Vec3 frameX = SpotlightBlock.beamFrameX(state);
+            Vec3 frameY = direction.cross(frameX).normalize();
+            draw(minecraft.level, state, pos, Vec3.atCenterOf(pos), direction, fixture.getRange(),
                     fixture.getLaserColor(), fixture.getLevel().getBestNeighborSignal(pos), cameraPos,
-                    event.getPoseStack(), buffers, frustum, fixture);
+                    event.getPoseStack(), buffers, frustum, fixture, beamFrame(frameX, frameY, direction));
         }
         for (var entity : minecraft.level.entitiesForRendering()) {
             if (!(entity instanceof AbstractContraptionEntity contraptionEntity) || entity.isRemoved()) continue;
@@ -89,13 +91,21 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                 BlockEntity be = contraption.getBlockEntityClientSide(beam.localPos());
                 int range = be instanceof SpotlightBlockEntity spotlight ? spotlight.getRange() : beam.storedRange();
                 int color = be instanceof SpotlightBlockEntity spotlight ? spotlight.getLaserColor() : SpotlightBlockEntity.DEFAULT_COLOR;
+                var state = contraption.getBlocks().get(beam.localPos()).state();
                 Vec3 localCenter = Vec3.atCenterOf(beam.localPos());
                 Vec3 origin = contraptionEntity.toGlobalVector(localCenter, partial, false);
                 Vec3 normal = contraptionEntity.toGlobalVector(localCenter.add(beam.direction()), partial, false)
                         .subtract(origin).normalize();
-                draw(minecraft.level, contraption.getBlocks().get(beam.localPos()).state(),
+                Vec3 localX = SpotlightBlock.beamFrameX(state);
+                Vec3 localY = beam.direction().normalize().cross(localX).normalize();
+                Vec3 worldX = contraptionEntity.toGlobalVector(localCenter.add(localX), partial, false)
+                        .subtract(origin).normalize();
+                Vec3 worldY = contraptionEntity.toGlobalVector(localCenter.add(localY), partial, false)
+                        .subtract(origin).normalize();
+                Matrix4f frame = beamFrame(worldX, worldY, normal);
+                draw(minecraft.level, state,
                         BlockPos.containing(localCenterToWorldCenter(contraptionEntity, localCenter, partial)), origin, normal, range, color, CONTRAPTION_SIGNAL,
-                        cameraPos, event.getPoseStack(), buffers, frustum);
+                        cameraPos, event.getPoseStack(), buffers, frustum, null, frame);
             }
         }
         buffers.endBatch(BeamRenderTypes.BEAM);
@@ -145,17 +155,17 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         return entity.toGlobalVector(localCenter, partial, false);
     }
 
-    private static void draw(net.minecraft.client.multiplayer.ClientLevel level,
-            net.minecraft.world.level.block.state.BlockState state, BlockPos owner, Vec3 center,
-            Vec3 direction, int range, int color, int signal, Vec3 camera, PoseStack pose,
-            MultiBufferSource buffers, Frustum frustum) {
-        draw(level, state, owner, center, direction, range, color, signal, camera, pose, buffers, frustum, null);
+    private static Matrix4f beamFrame(Vec3 xAxis, Vec3 yAxis, Vec3 zAxis) {
+        return new Matrix4f().identity()
+                .m00((float) xAxis.x).m01((float) xAxis.y).m02((float) xAxis.z)
+                .m10((float) yAxis.x).m11((float) yAxis.y).m12((float) yAxis.z)
+                .m20((float) zAxis.x).m21((float) zAxis.y).m22((float) zAxis.z);
     }
 
     private static void draw(net.minecraft.client.multiplayer.ClientLevel level,
             net.minecraft.world.level.block.state.BlockState state, BlockPos owner, Vec3 center,
             Vec3 direction, int range, int color, int signal, Vec3 camera, PoseStack pose,
-            MultiBufferSource buffers, Frustum frustum, SpotlightBlockEntity fixedFixture) {
+            MultiBufferSource buffers, Frustum frustum, SpotlightBlockEntity fixedFixture, Matrix4f frame) {
         float control = Math.max(0, Math.min(15, signal)) / 15f;
         if (fixedFixture != null && control <= 0f) FIXED_OCCLUSION.remove(owner);
         if (control <= 0f || direction.lengthSqr() < 1.0E-8) return;
@@ -177,7 +187,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         float r = ((color >> 16) & 255) / 255f, g = ((color >> 8) & 255) / 255f, b = (color & 255) / 255f;
         pose.pushPose();
         pose.translate(origin.x - camera.x, origin.y - camera.y, origin.z - camera.z);
-        pose.mulPose(new Quaternionf().rotationTo(0, 0, 1, (float) normal.x, (float) normal.y, (float) normal.z));
+        pose.mulPoseMatrix(frame);
         Matrix4f mat = pose.last().pose();
         VertexConsumer vc = buffers.getBuffer(BeamRenderTypes.BEAM);
         for (int[] side : SIDES) {
