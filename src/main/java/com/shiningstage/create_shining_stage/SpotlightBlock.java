@@ -21,6 +21,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DirectionalBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -108,6 +109,16 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
         }
         return defaultBlockState().setValue(FACING, beam).setValue(MOUNT, mount)
             .setValue(MODEL_FACING, modelFacing).setValue(ROTATION, rotation);
+    }
+
+    /**
+     * Keep the beam direction and the housing's horizontal frame together when Create rotates
+     * the captured block state during contraption assembly or disassembly.
+     */
+    @Override
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
+            .setValue(MODEL_FACING, rotation.rotate(state.getValue(MODEL_FACING)));
     }
 
     /**

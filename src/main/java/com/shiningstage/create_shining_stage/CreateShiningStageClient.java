@@ -38,7 +38,10 @@ public class CreateShiningStageClient {
             }
         });
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class,
-            event -> StageLightingSettings.resetClient());
+            event -> {
+                StageLightingSettings.resetClient();
+                PositionZeroItemPolicy.resetClient();
+            });
     }
 
     private void registerMenuScreens(RegisterMenuScreensEvent event) {

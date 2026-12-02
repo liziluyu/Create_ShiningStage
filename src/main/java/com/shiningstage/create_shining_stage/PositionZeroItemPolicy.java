@@ -54,6 +54,10 @@ public final class PositionZeroItemPolicy {
         return clientAdditionalItems.contains(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
     }
 
+    public static void resetClient() {
+        clientAdditionalItems = Set.of();
+    }
+
     private static void receivePolicy(ItemPolicyPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> clientAdditionalItems = Set.copyOf(payload.itemIds()));
     }
