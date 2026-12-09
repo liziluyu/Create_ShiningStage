@@ -65,6 +65,7 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
     @Override
     protected void buildRecipes(RecipeOutput output) {
         spotlight(output);
+        spotlightBlock(output);
         fillLight(output);
         tripod(output);
         pole(output);
@@ -92,6 +93,19 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .patternLine("SGS")
             .patternLine("TCT")
             .build(output, id("mechanical_crafting/spotlight"));
+    }
+
+    /** Stage-cased version of the spotlight, using the same lens and redstone-control layout. */
+    private void spotlightBlock(RecipeOutput output) {
+        MechanicalCraftingRecipeBuilder.shapedRecipe(ModBlocks.SPOTLIGHT_BLOCK_ITEM.get())
+            .key('S', AllItems.STURDY_SHEET)
+            .key('G', Items.GLASS)
+            .key('T', AllItems.ELECTRON_TUBE)
+            .key('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .patternLine(" S ")
+            .patternLine("SGS")
+            .patternLine("TCT")
+            .build(output, id("mechanical_crafting/spotlight_block"));
     }
 
     /** Glass and electron tubes make the lamp face; sturdy sheets and andesite alloy form its support. */
@@ -150,14 +164,16 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .save(output, id("crafting/microphone"));
     }
 
-    /** Note block driver in a sheet-metal cabinet, tube amp on top. */
+    /** Note block driver in a sheet-metal cabinet, tube amp on top, stage casing as the base. */
     private void speaker(RecipeOutput output) {
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.SPEAKER_ITEM.get())
             .define('S', AllItems.STURDY_SHEET)
             .define('E', AllItems.ELECTRON_TUBE)
             .define('N', Items.NOTE_BLOCK)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
             .pattern("SES")
             .pattern(" N ")
+            .pattern(" C ")
             .unlockedBy("has_sturdy_sheet", has(AllItems.STURDY_SHEET))
             .unlockedBy("has_note_block", has(Items.NOTE_BLOCK))
             .save(output, id("crafting/speaker"));
@@ -197,7 +213,7 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
     }
 
     /**
-     * Sheet-metal cabinet around an electron tube ignition circuit, andesite alloy for the nozzle ring.
+     * Stage casing around an electron tube ignition circuit, andesite alloy for the nozzle ring.
      * Mechanical crafting like the spotlight: the two stage machines are the set's flagship items, and
      * the 3x3 pattern is what keeps the cabinet readable.
      */
@@ -206,8 +222,9 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .key('S', AllItems.STURDY_SHEET)
             .key('T', AllItems.ELECTRON_TUBE)
             .key('A', AllItems.ANDESITE_ALLOY)
+            .key('C', ModBlocks.STAGE_CASING_ITEM.get())
             .patternLine(" A ")
-            .patternLine("SAS")
+            .patternLine("SCS")
             .patternLine("STS")
             .build(output, id("mechanical_crafting/cold_spark_machine"));
     }
