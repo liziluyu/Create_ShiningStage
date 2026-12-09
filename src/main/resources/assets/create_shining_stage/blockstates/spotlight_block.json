@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=down": { "model": "create_shining_stage:block/spotlight_block/spotlight_block", "x": 90 },
+    "facing=up": { "model": "create_shining_stage:block/spotlight_block/spotlight_block", "x": 270 },
+    "facing=north": { "model": "create_shining_stage:block/spotlight_block/spotlight_block" },
+    "facing=east": { "model": "create_shining_stage:block/spotlight_block/spotlight_block", "y": 90 },
+    "facing=south": { "model": "create_shining_stage:block/spotlight_block/spotlight_block", "y": 180 },
+    "facing=west": { "model": "create_shining_stage:block/spotlight_block/spotlight_block", "y": 270 }
+  }
+}

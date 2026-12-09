@@ -12,7 +12,8 @@ public class ModBlockEntityTypes {
 
     public static final Supplier<BlockEntityType<SpotlightBlockEntity>> SPOTLIGHT =
         BLOCK_ENTITIES.register("spotlight",
-            () -> BlockEntityType.Builder.of(SpotlightBlockEntity::new, ModBlocks.SPOTLIGHT.get()).build(null));
+            () -> BlockEntityType.Builder.of(SpotlightBlockEntity::new,
+                ModBlocks.SPOTLIGHT.get(), ModBlocks.SPOTLIGHT_BLOCK.get()).build(null));
 
     public static final Supplier<BlockEntityType<FillLightBlockEntity>> FILL_LIGHT =
         BLOCK_ENTITIES.register("fill_light",

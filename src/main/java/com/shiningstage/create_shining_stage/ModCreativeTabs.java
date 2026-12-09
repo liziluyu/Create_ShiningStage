@@ -20,12 +20,14 @@ public class ModCreativeTabs {
             .icon(() -> new ItemStack(ModBlocks.SPOTLIGHT.get()))
             .displayItems((params, output) -> {
                 output.accept(new ItemStack(ModBlocks.SPOTLIGHT_ITEM.get()));
+                output.accept(new ItemStack(ModBlocks.SPOTLIGHT_BLOCK_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.FILL_LIGHT_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.TRIPOD_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.POLE_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.MICROPHONE_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.SPEAKER_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.TRUSS_ITEM.get()));
+                output.accept(new ItemStack(ModBlocks.STAGE_CASING_ITEM.get()));
                 // The three truss-encased forms stay out of the tab on purpose. They are not separate
                 // content, they are what a shaft/cogwheel becomes when a truss is clipped over it, and
                 // they are not obtainable any other way: loot drops the bare part and pick-block is the

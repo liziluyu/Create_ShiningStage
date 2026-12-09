@@ -1,5 +1,6 @@
 {
   "block.create_shining_stage.spotlight": "Spotlight",
+  "block.create_shining_stage.spotlight_block": "Enclosed Spotlight",
   "block.create_shining_stage.fill_light": "Fill Light",
   "block.create_shining_stage.spotlight.max_length": "Max Length",
   "block.create_shining_stage.tripod": "Tripod",
@@ -10,6 +11,7 @@
   "block.create_shining_stage.speaker.bind_failed_dimension": "Binding failed: microphone is in another dimension",
   "block.create_shining_stage.speaker.bind_failed_unloaded": "Binding failed: microphone is not loaded",
   "block.create_shining_stage.truss": "Truss",
+  "block.create_shining_stage.stage_casing": "Stage Casing",
   "block.create_shining_stage.truss.tooltip.1": "The metal frame holding up the stage!",
   "block.create_shining_stage.truss.tooltip.2": "Can be charged by redstone",
   "block.create_shining_stage.truss.tooltip.3": "Right-click a shaft, cogwheel or large cogwheel to encase it",

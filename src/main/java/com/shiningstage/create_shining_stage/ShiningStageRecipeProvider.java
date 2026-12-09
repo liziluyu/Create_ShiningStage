@@ -5,6 +5,8 @@ import java.util.concurrent.CompletableFuture;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.api.data.recipe.MechanicalCraftingRecipeBuilder;
+import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe;
+import com.simibubi.create.content.kinetics.deployer.ManualApplicationRecipe;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
@@ -69,6 +71,7 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
         microphone(output);
         speaker(output);
         truss(output);
+        stageCasing(output);
         positionZero(output);
         coldSparkMachine(output);
         coldSparkFuel(output);
@@ -168,6 +171,20 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .pattern("SAS")
             .unlockedBy("has_sturdy_sheet", has(AllItems.STURDY_SHEET))
             .save(output, id("crafting/truss"));
+    }
+
+    /** Create-style casing application: players and deployers share these recipes. */
+    private void stageCasing(RecipeOutput output) {
+        new ItemApplicationRecipe.Builder<>(ManualApplicationRecipe::new, id("stage_casing_from_log"))
+            .require(Tags.Items.STRIPPED_LOGS)
+            .require(AllItems.STURDY_SHEET)
+            .output(ModBlocks.STAGE_CASING.get())
+            .build(output);
+        new ItemApplicationRecipe.Builder<>(ManualApplicationRecipe::new, id("stage_casing_from_wood"))
+            .require(Tags.Items.STRIPPED_WOODS)
+            .require(AllItems.STURDY_SHEET)
+            .output(ModBlocks.STAGE_CASING.get())
+            .build(output);
     }
 
     /** Paper tape with a painted stripe: the marking is a decal, not a structure, so it costs no sheeting. */

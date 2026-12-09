@@ -28,6 +28,15 @@ public class ModBlocks {
     public static final Supplier<BlockItem> SPOTLIGHT_ITEM =
         ITEMS.register("spotlight", () -> new BlockItem(SPOTLIGHT.get(), new Item.Properties()));
 
+    public static final Supplier<SpotlightBlock> SPOTLIGHT_BLOCK =
+        BLOCKS.register("spotlight_block", () -> new SpotlightBlockFacing(BlockBehaviour.Properties.of()
+            .strength(3.5f)
+            .sound(SoundType.METAL)
+            .noOcclusion()));
+
+    public static final Supplier<BlockItem> SPOTLIGHT_BLOCK_ITEM =
+        ITEMS.register("spotlight_block", () -> new BlockItem(SPOTLIGHT_BLOCK.get(), new Item.Properties()));
+
     public static final Supplier<FillLightBlock> FILL_LIGHT =
         BLOCKS.register("fill_light", () -> new FillLightBlock(BlockBehaviour.Properties.of()
             .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
@@ -79,6 +88,14 @@ public class ModBlocks {
 
     public static final Supplier<BlockItem> TRUSS_ITEM =
         ITEMS.register("truss", () -> new TrussBlockItem(TRUSS.get(), new Item.Properties()));
+
+    public static final Supplier<StageCasingBlock> STAGE_CASING =
+        BLOCKS.register("stage_casing", () -> new StageCasingBlock(BlockBehaviour.Properties.of()
+            .strength(3.5f)
+            .sound(SoundType.METAL)));
+
+    public static final Supplier<BlockItem> STAGE_CASING_ITEM =
+        ITEMS.register("stage_casing", () -> new BlockItem(STAGE_CASING.get(), new Item.Properties()));
 
     // The truss as a casing: Create's own encased-shaft / encased-cogwheel blocks, told that the
     // casing they wear is this mod's truss. Nothing is subclassed - those blocks already do the

@@ -182,7 +182,8 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         float g = color.getGreen() / 255f;
         float b = color.getBlue() / 255f;
 
-        float span = beamLength - 0.5f;
+        float emitterOffset = be.getBlockState().getBlock() instanceof SpotlightBlockFacing ? 0.3125f : 0.5f;
+        float span = beamLength - emitterOffset;
         float bottomHalf = TOP_HALF + span * HALF_ANGLE_TAN * (1f - control);
         // Fade the last END_FADE blocks out to fully transparent, like the laser pointer's tip.
         float fadeStart = Math.max(0f, span - END_FADE);
@@ -194,7 +195,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         ms.mulPose(dir.getRotation());
         ms.mulPose(Axis.XP.rotationDegrees(-90f));
         // Local +Z now points along `dir`; origin at block center.
-        ms.translate(0, 0, 0.5); // top face sits at the block face
+        ms.translate(0, 0, emitterOffset); // the enclosed spotlight starts 3/16 block behind its face
 
         float[][] top = { {-TOP_HALF, -TOP_HALF}, {TOP_HALF, -TOP_HALF}, {TOP_HALF, TOP_HALF}, {-TOP_HALF, TOP_HALF} };
         float[][] mid = { {-midHalf, -midHalf}, {midHalf, -midHalf}, {midHalf, midHalf}, {-midHalf, midHalf} };
