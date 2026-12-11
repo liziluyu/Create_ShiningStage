@@ -672,3 +672,5 @@ feed 期间：
 补充 lightmap 坐标边界：Iris `XHFPTerrainVertex` 把 block/sky light 字节限制到 `[0,240]`，所以 0 光编码成 UV 0；Sodium compact 编码使用 `[8,248]`。Sodium 光照纹理线性过滤且未显式设 wrap，OpenGL 默认 `REPEAT`，UV 0 会跨 lightmap 首尾采样。Iris XHFP feed shader 因此把坐标限制到 `[8,248]/256` 的 texel 中心；中间等级和主视角路径不变。
 
 Iris XHFP `packLightAndData` 也没有保存 Sodium material byte 中的 alpha cutoff bits。Iris mesh 因此会让 `USE_FRAGMENT_DISCARD` 下 Sodium shader 的阈值退化到 0，cutout 草纹理的透明像素会被着色而不是丢弃。仅对 `supportsFragmentDiscard()` 且 Iris XHFP 的 feed pass 使用本地 BSL 配置的 `0.1` cutoff；translucent pass 保留原 alpha 混合。
+
+Monitor 的 aperture quad 保留模型面前 `1/128` 的 world-space separation，并在它自己的 render type 使用 `POLYGON_OFFSET_LAYERING`。这是针对 pack terrain shader 的 TAA clip-space jitter 与自定义 Veil quad 未 jitter、远处深度量化导致屏幕表面间歇遮挡的静态修正；未做游戏内画面验证。

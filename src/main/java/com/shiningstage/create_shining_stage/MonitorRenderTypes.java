@@ -28,6 +28,10 @@ public final class MonitorRenderTypes {
                     .setCullState(RenderStateShard.NO_CULL)
                     .setLightmapState(RenderStateShard.NO_LIGHTMAP)
                     .setOverlayState(RenderStateShard.NO_OVERLAY)
+                    // Combined with MonitorRenderer's world-space separation, this depth bias keeps
+                    // the image visible through far-distance quantization and Iris pack jitter. The
+                    // opaque aperture uses pack-jittered gl_Position; this Veil quad does not.
+                    .setLayeringState(RenderStateShard.POLYGON_OFFSET_LAYERING)
                     .setWriteMaskState(RenderStateShard.COLOR_DEPTH_WRITE)
                     .createCompositeState(false));
     }
