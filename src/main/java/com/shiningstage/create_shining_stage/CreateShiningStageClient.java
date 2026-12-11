@@ -3,6 +3,8 @@ package com.shiningstage.create_shining_stage;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -16,6 +18,7 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 @Mod(value = CreateShiningStage.MOD_ID, dist = Dist.CLIENT)
 public class CreateShiningStageClient {
     public CreateShiningStageClient(IEventBus modEventBus) {
+        modEventBus.addListener(this::clientSetup);
         modEventBus.addListener(this::registerRenderers);
         modEventBus.addListener(this::registerMenuScreens);
         modEventBus.addListener(this::registerReloadListeners);
@@ -51,6 +54,14 @@ public class CreateShiningStageClient {
                 PositionZeroItemPolicy.resetClient();
                 ClientCameraFeeds.reset();
             });
+    }
+
+    private void clientSetup(FMLClientSetupEvent event) {
+        // Use the loading list here, before client setup completes and before a world starts.
+        // VanillaRenderingPipeline's constructor updates Iris' global mesh settings.
+        if (FMLLoader.getLoadingModList().getModFileById("iris") != null) {
+            event.enqueueWork(IrisCameraRenderState::initialize);
+        }
     }
 
     private void registerMenuScreens(RegisterMenuScreensEvent event) {

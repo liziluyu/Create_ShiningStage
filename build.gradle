@@ -113,6 +113,9 @@ dependencies {
     // The Modrinth repo is already in settings.gradle; AE2's own pom declares no dependencies, so no
     // transitive resolution happens either. In the dev runtime AE2 comes from run/mods, not from here.
     compileOnly "maven.modrinth:ae2:${ae2_version}"
+
+    // Optional Iris API used only by an Iris-gated client mixin. Keep the runtime mod optional.
+    compileOnly("maven.modrinth:YL57xq9U:${iris_version}") { transitive = false }
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

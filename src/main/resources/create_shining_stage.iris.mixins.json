@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.shiningstage.create_shining_stage.mixin",
+  "plugin": "com.shiningstage.create_shining_stage.mixin.IrisMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "IrisCameraPipelineMixin",
+    "SodiumFeedShaderRendererMixin",
+    "SodiumFeedShaderLoaderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

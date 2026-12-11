@@ -150,50 +150,52 @@ public final class ClientCameraFeeds {
         renderingCamera = true;
         minecraft.getProfiler().push("shining_stage_cameras");
         try {
-            for (FeedKey key : active) {
-                BlockPos pos = key.source().camera();
-                AllocationSize size = allocations.get(key);
-                if (size == null) continue;
-                Feed feed = FEEDS.computeIfAbsent(key, ignored -> new Feed(key, size));
-                if (feed.failed || now - feed.lastRender < FRAME_INTERVAL_NS) {
-                    continue;
-                }
-                try {
-                    feed.allocate();
-                    ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
-                    if (cameraPose == null) continue;
-                    Quaternionf orientation = cameraPose.orientation();
-                    // Veil 4.3.2 appends the camera's orientation to modelView. Compensate so the
-                    // final view is R^-1, including pitch and roll on moving structures.
-                    Quaternionf inverse = new Quaternionf(orientation).conjugate();
-                    Matrix4f modelView = new Matrix4f().rotation(new Quaternionf(inverse).mul(inverse));
-                    float distance = Math.min(4, minecraft.options.getEffectiveRenderDistance());
-                    Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70),
-                        (float) key.width() / key.height(), 0.05f, distance * 16 + 16);
-                    Vector3d position = new Vector3d(cameraPose.position().x, cameraPose.position().y, cameraPose.position().z);
-
-                    // Frame.Pre follows the preceding frame's GUI. Establish world draw state
-                    // before the perspective renderer clears and fills its color/depth targets.
-                    RenderSystem.enableDepthTest();
-                    RenderSystem.depthMask(true);
-                    RenderSystem.enableCull();
-                    RenderSystem.disableBlend();
-                    RenderSystem.setShaderColor(1, 1, 1, 1);
-                    minecraft.getProfiler().push("camera");
-                    try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture()) {
-                        VeilLevelPerspectiveRenderer.render(feed.back, modelView, projection, position,
-                            orientation, distance, event.getPartialTick(), true);
-                    } finally {
-                        minecraft.getProfiler().pop();
+            try (IrisCameraRenderState.Scope ignoredIris = IrisCameraRenderState.open()) {
+                for (FeedKey key : active) {
+                    BlockPos pos = key.source().camera();
+                    AllocationSize size = allocations.get(key);
+                    if (size == null) continue;
+                    Feed feed = FEEDS.computeIfAbsent(key, ignored -> new Feed(key, size));
+                    if (feed.failed || now - feed.lastRender < FRAME_INTERVAL_NS) {
+                        continue;
                     }
-                    feed.lastRender = now;
-                    feed.pending = true;
-                } catch (RuntimeException exception) {
-                    // Stop retrying this feed every frame. Leaving/re-entering the view or a resource
-                    // reload creates a new target and permits a retry.
-                    feed.failed = true;
-                    feed.free();
-                    LOGGER.error("Unable to render stage camera at {}", pos, exception);
+                    try {
+                        feed.allocate();
+                        ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
+                        if (cameraPose == null) continue;
+                        Quaternionf orientation = cameraPose.orientation();
+                        // Veil 4.3.2 appends the camera's orientation to modelView. Compensate so the
+                        // final view is R^-1, including pitch and roll on moving structures.
+                        Quaternionf inverse = new Quaternionf(orientation).conjugate();
+                        Matrix4f modelView = new Matrix4f().rotation(new Quaternionf(inverse).mul(inverse));
+                        float distance = Math.min(4, minecraft.options.getEffectiveRenderDistance());
+                        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70),
+                            (float) key.width() / key.height(), 0.05f, distance * 16 + 16);
+                        Vector3d position = new Vector3d(cameraPose.position().x, cameraPose.position().y, cameraPose.position().z);
+
+                        // Frame.Pre follows the preceding frame's GUI. Establish world draw state
+                        // before the perspective renderer clears and fills its color/depth targets.
+                        RenderSystem.enableDepthTest();
+                        RenderSystem.depthMask(true);
+                        RenderSystem.enableCull();
+                        RenderSystem.disableBlend();
+                        RenderSystem.setShaderColor(1, 1, 1, 1);
+                        minecraft.getProfiler().push("camera");
+                        try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture()) {
+                            VeilLevelPerspectiveRenderer.render(feed.back, modelView, projection, position,
+                                orientation, distance, event.getPartialTick(), true);
+                        } finally {
+                            minecraft.getProfiler().pop();
+                        }
+                        feed.lastRender = now;
+                        feed.pending = true;
+                    } catch (RuntimeException exception) {
+                        // Stop retrying this feed every frame. Leaving/re-entering the view or a resource
+                        // reload creates a new target and permits a retry.
+                        feed.failed = true;
+                        feed.free();
+                        LOGGER.error("Unable to render stage camera at {}", pos, exception);
+                    }
                 }
             }
             // Publish together: even cameras which see each other's monitors sample the old frame.

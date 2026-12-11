@@ -1,0 +1,60 @@
+package com.shiningstage.create_shining_stage;
+
+/** Client-only scoped pipeline override for Veil camera feeds when Iris is installed. */
+public final class IrisCameraRenderState {
+    private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static boolean initialized;
+
+    private IrisCameraRenderState() {
+    }
+
+    /** Called from client setup work, before a world or its chunk workers can be started. */
+    public static void initialize() {
+        com.mojang.blaze3d.systems.RenderSystem.assertOnRenderThread();
+        if (initialized) return;
+        IrisPipelineHolder.initialize();
+        initialized = true;
+    }
+
+    public static Object pipeline() {
+        return IrisPipelineHolder.PIPELINE;
+    }
+
+    public static boolean isActive() {
+        return DEPTH.get() > 0;
+    }
+
+    public static Scope open() {
+        com.mojang.blaze3d.systems.RenderSystem.assertOnRenderThread();
+        if (!initialized) return Scope.NOOP;
+        DEPTH.set(DEPTH.get() + 1);
+        return new Scope(true);
+    }
+
+    private static final class IrisPipelineHolder {
+        private static final net.irisshaders.iris.pipeline.VanillaRenderingPipeline PIPELINE =
+            new net.irisshaders.iris.pipeline.VanillaRenderingPipeline();
+
+        private static void initialize() {
+            // Trigger this holder only after the Iris presence check and on the render thread.
+        }
+    }
+
+    public static final class Scope implements AutoCloseable {
+        private static final Scope NOOP = new Scope(false);
+        private boolean active;
+
+        private Scope(boolean active) {
+            this.active = active;
+        }
+
+        @Override
+        public void close() {
+            if (!active) return;
+            active = false;
+            int depth = DEPTH.get() - 1;
+            if (depth <= 0) DEPTH.remove();
+            else DEPTH.set(depth);
+        }
+    }
+}
