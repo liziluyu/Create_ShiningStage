@@ -5,14 +5,21 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ChunkSerializerMixin",
-    "NbtUtilsMixin"
+    "NbtUtilsMixin",
+    "CameraChunkMapMixin",
+    "ChunkMapTrackedEntityMixin",
+    "PlayerChunkSenderAccessor",
+    "SableCameraTrackingMixin"
   ],
   "client": [
     "ClientBlockLightEngineMixin",
     "ClientLightEngineMixin",
     "ClientSpotlightBlockEntityMixin",
     "EntityCullingMixin",
-    "ContraptionMixin"
+    "ContraptionMixin",
+    "ClientChunkCacheMixin",
+    "ClientChunkStorageMixin",
+    "ClientLevelChunkRetentionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -12,6 +12,7 @@ import dev.ryanhcode.sable.api.sublevel.SubLevelObserver;
 import dev.ryanhcode.sable.companion.SubLevelAccess;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
@@ -69,6 +70,13 @@ final class SableIntegration {
 
     static boolean isInPlotGrid(Level level, BlockPos position) {
         return Sable.HELPER.isInPlotGrid(level, position);
+    }
+
+    static Vec3 toRenderWorldPosition(Level level, BlockPos owner, Vec3 position, float partialTick) {
+        SubLevelAccess subLevel = Sable.HELPER.getContaining(level, owner);
+        Pose3dc pose = subLevel instanceof ClientSubLevel client ? client.renderPose(partialTick)
+            : subLevel == null ? null : subLevel.logicalPose();
+        return pose == null ? position : pose.transformPosition(position);
     }
 
     static void checkBlockLight(Level level, BlockPos position) {

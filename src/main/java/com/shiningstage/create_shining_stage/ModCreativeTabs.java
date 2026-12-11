@@ -26,6 +26,8 @@ public class ModCreativeTabs {
                 output.accept(new ItemStack(ModBlocks.POLE_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.MICROPHONE_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.SPEAKER_ITEM.get()));
+                output.accept(new ItemStack(ModBlocks.CAMERA_ITEM.get()));
+                output.accept(new ItemStack(ModBlocks.MONITOR_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.TRUSS_ITEM.get()));
                 output.accept(new ItemStack(ModBlocks.STAGE_CASING_ITEM.get()));
                 // The three truss-encased forms stay out of the tab on purpose. They are not separate

@@ -27,6 +27,14 @@ public class ModBlockEntityTypes {
         BLOCK_ENTITIES.register("speaker",
             () -> BlockEntityType.Builder.of(SpeakerBlockEntity::new, ModBlocks.SPEAKER.get()).build(null));
 
+    public static final Supplier<BlockEntityType<MonitorBlockEntity>> MONITOR =
+        BLOCK_ENTITIES.register("monitor",
+            () -> BlockEntityType.Builder.of(MonitorBlockEntity::new, ModBlocks.MONITOR.get()).build(null));
+
+    public static final Supplier<BlockEntityType<CameraBlockEntity>> CAMERA =
+        BLOCK_ENTITIES.register("camera",
+            () -> BlockEntityType.Builder.of(CameraBlockEntity::new, ModBlocks.CAMERA.get()).build(null));
+
     public static final Supplier<BlockEntityType<ColdSparkMachineBlockEntity>> COLD_SPARK_MACHINE =
         BLOCK_ENTITIES.register("cold_spark_machine",
             () -> BlockEntityType.Builder

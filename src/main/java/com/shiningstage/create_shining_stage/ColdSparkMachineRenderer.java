@@ -238,7 +238,9 @@ public class ColdSparkMachineRenderer implements BlockEntityRenderer<ColdSparkMa
             }
         }
 
-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        // During Veil's level-perspective pass, the dispatcher camera is the active feed camera;
+        // GameRenderer#getMainCamera still points at the player's view.
+        Camera camera = Minecraft.getInstance().getBlockEntityRenderDispatcher().camera;
         Matrix4f pose = ms.last().pose();
         // The billboard basis has to live in the same space the quads are emitted in, which is the
         // caller's pose — block-local in the world, contraption-local inside a contraption. Inverting

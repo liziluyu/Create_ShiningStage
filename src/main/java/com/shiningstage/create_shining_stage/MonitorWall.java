@@ -1,0 +1,186 @@
+package com.shiningstage.create_shining_stage;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
+import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
+
+/** Finds same-facing connected monitor rectangles without loading chunks. */
+public final class MonitorWall {
+    private static final Map<Level, Map<BlockPos, Wall>> RENDER_CACHE = new IdentityHashMap<>();
+
+    private MonitorWall() {}
+
+    /** leftBottom is the screen's lower-left block as seen by a viewer facing it. tileY grows upward. */
+    public record Wall(BlockPos leftBottom, Direction facing, int width, int height, int tileX, int tileY,
+                       boolean fullyLoaded) {
+        public boolean isSingle() { return width == 1 && height == 1; }
+
+        /** Returns the first bound source in deterministic bottom-to-top, left-to-right order. */
+        @Nullable
+        public GlobalPos camera(Level level) {
+            return level.getBlockEntity(leftBottom) instanceof MonitorBlockEntity monitor ? monitor.getCamera() : null;
+        }
+
+        @Nullable
+        public UUID cameraId(Level level) {
+            return level.getBlockEntity(leftBottom) instanceof MonitorBlockEntity monitor ? monitor.getCameraId() : null;
+        }
+
+        public List<BlockPos> positions() {
+            Direction right = facing.getCounterClockWise();
+            List<BlockPos> positions = new ArrayList<>(width * height);
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    positions.add(leftBottom.offset(right.getStepX() * x, y, right.getStepZ() * x));
+            return positions;
+        }
+    }
+
+    public static Wall find(Level level, BlockPos pos) {
+        return analyze(level, pos).wallFor(pos);
+    }
+
+    /** Per-frame cached variant for renderers which query once per monitor tile. */
+    public static Wall findForRender(Level level, BlockPos pos) {
+        BlockPos key = pos.immutable();
+        Map<BlockPos, Wall> cache = RENDER_CACHE.computeIfAbsent(level, ignored -> new HashMap<>());
+        Wall cached = cache.get(key);
+        if (cached != null) return cached;
+        Analysis analysis = analyze(level, key);
+        for (BlockPos member : analysis.members) cache.put(member, analysis.wallFor(member));
+        return cache.getOrDefault(key, analysis.wallFor(key));
+    }
+
+    /** Clear once at RenderFrameEvent.Pre. */
+    public static void clearRenderCache() { RENDER_CACHE.clear(); }
+
+    /** Recomputes model selectors for the loaded component after placement or a neighbor change. */
+    public static void refresh(Level level, BlockPos pos) {
+        if (level.isClientSide) return;
+        Analysis analysis = analyze(level, pos);
+        // A loaded fragment is not enough to safely rewrite whole-wall selectors or bindings.
+        // Chunk lifecycle refreshes retry this once every edge chunk is available.
+        if (!analysis.fullyLoaded) return;
+        for (BlockPos member : analysis.members) {
+            BlockState state = level.getBlockState(member);
+            if (!state.is(ModBlocks.MONITOR.get())) continue;
+            MonitorBlock.HorizontalPart horizontal = MonitorBlock.HorizontalPart.SINGLE;
+            MonitorBlock.VerticalPart vertical = MonitorBlock.VerticalPart.SINGLE;
+            if (analysis.rectangle && analysis.width > 1 && analysis.height > 1) {
+                int x = analysis.xOf(member) - analysis.minX;
+                int y = member.getY() - analysis.minY;
+                horizontal = x == 0 ? MonitorBlock.HorizontalPart.LEFT
+                    : x == analysis.width - 1 ? MonitorBlock.HorizontalPart.RIGHT : MonitorBlock.HorizontalPart.CENTER;
+                vertical = y == 0 ? MonitorBlock.VerticalPart.BOTTOM
+                    : y == analysis.height - 1 ? MonitorBlock.VerticalPart.TOP : MonitorBlock.VerticalPart.MIDDLE;
+            }
+            BlockState updated = state.setValue(MonitorBlock.HORIZONTAL, horizontal)
+                .setValue(MonitorBlock.VERTICAL, vertical);
+            if (updated != state) level.setBlock(member, updated, 2);
+        }
+        if (analysis.rectangle) {
+            Wall wall = analysis.wallFor(pos);
+            GlobalPos source = null;
+            UUID sourceId = null;
+            for (BlockPos member : wall.positions()) {
+                if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor && monitor.getCamera() != null) {
+                    source = monitor.getCamera();
+                    sourceId = monitor.getCameraId();
+                    break;
+                }
+            }
+            for (BlockPos member : analysis.members) {
+                if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor
+                    && (!java.util.Objects.equals(monitor.getCamera(), source)
+                        || !java.util.Objects.equals(monitor.getCameraId(), sourceId))) monitor.setCamera(source, sourceId);
+            }
+        }
+    }
+
+    private static Analysis analyze(Level level, BlockPos pos) {
+        BlockPos origin = pos.immutable();
+        if (!canRead(level, origin))
+            return new Analysis(origin, Direction.NORTH, Set.of(origin), false);
+        if (!level.getBlockState(origin).is(ModBlocks.MONITOR.get()))
+            return new Analysis(origin, Direction.NORTH, Set.of(origin), true);
+        Direction facing = level.getBlockState(origin).getValue(MonitorBlock.FACING);
+        Direction right = facing.getCounterClockWise();
+        Set<BlockPos> component = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        boolean[] fullyLoaded = {true};
+        component.add(origin);
+        queue.add(origin);
+        Direction[] neighbors = {right, right.getOpposite(), Direction.UP, Direction.DOWN};
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.removeFirst();
+            for (Direction direction : neighbors) {
+                BlockPos next = current.relative(direction);
+                if (component.contains(next)) continue;
+                if (!canRead(level, next)) {
+                    fullyLoaded[0] = false;
+                    continue;
+                }
+                BlockState state = level.getBlockState(next);
+                if (state.is(ModBlocks.MONITOR.get()) && state.getValue(MonitorBlock.FACING) == facing) {
+                    component.add(next);
+                    queue.addLast(next);
+                }
+            }
+        }
+        return new Analysis(origin, facing, component, fullyLoaded[0]);
+    }
+
+    private static boolean canRead(Level level, BlockPos pos) {
+        // Virtual worlds store the captured structure in a block map, not loaded terrain chunks.
+        return level instanceof VirtualRenderWorld || level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    private static final class Analysis {
+        final BlockPos origin;
+        final Direction facing;
+        final Direction right;
+        final Set<BlockPos> members;
+        final boolean fullyLoaded;
+        final int minX, maxX, minY, maxY, width, height;
+        final boolean rectangle;
+
+        Analysis(BlockPos origin, Direction facing, Set<BlockPos> members, boolean fullyLoaded) {
+            this.origin = origin;
+            this.facing = facing;
+            this.right = facing.getCounterClockWise();
+            this.members = members;
+            this.fullyLoaded = fullyLoaded;
+            int lowX = Integer.MAX_VALUE, highX = Integer.MIN_VALUE;
+            int lowY = Integer.MAX_VALUE, highY = Integer.MIN_VALUE;
+            for (BlockPos member : members) {
+                int x = xOf(member);
+                lowX = Math.min(lowX, x); highX = Math.max(highX, x);
+                lowY = Math.min(lowY, member.getY()); highY = Math.max(highY, member.getY());
+            }
+            minX = lowX; maxX = highX; minY = lowY; maxY = highY;
+            width = maxX - minX + 1; height = maxY - minY + 1;
+            rectangle = (long) width * height == members.size();
+        }
+
+        int xOf(BlockPos pos) { return pos.getX() * right.getStepX() + pos.getZ() * right.getStepZ(); }
+
+        Wall wallFor(BlockPos pos) {
+            if (!rectangle) return new Wall(pos.immutable(), facing, 1, 1, 0, 0, fullyLoaded);
+            BlockPos leftBottom = origin.relative(right, minX - xOf(origin)).atY(minY);
+            return new Wall(leftBottom, facing, width, height, xOf(pos) - minX, pos.getY() - minY, fullyLoaded);
+        }
+    }
+}

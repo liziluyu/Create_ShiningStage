@@ -1,0 +1,17 @@
+package com.shiningstage.create_shining_stage.mixin;
+
+import com.shiningstage.create_shining_stage.ClientCameraChunks;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(ClientLevel.class)
+abstract class ClientLevelChunkRetentionMixin {
+    @Inject(method = "unload", at = @At("HEAD"), cancellable = true)
+    private void shiningstage$keepRetainedChunk(LevelChunk chunk, CallbackInfo ci) {
+        if (ClientCameraChunks.shouldRetainOnUnload(chunk)) ci.cancel();
+    }
+}

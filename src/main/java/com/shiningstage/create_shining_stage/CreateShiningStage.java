@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
+import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -36,6 +37,8 @@ public class CreateShiningStage {
         modEventBus.addListener(StageLightingSettings::registerPayloads);
         modEventBus.addListener(StageLightingSettings::onConfigLoading);
         modEventBus.addListener(StageLightingSettings::onConfigReloading);
+        modEventBus.addListener(MonitorBinding::registerPayloads);
+        modEventBus.addListener(CameraViewing::registerPayloads);
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::gatherData);
         NeoForge.EVENT_BUS.addListener(SoundRelayHandler::onAtPosition);
@@ -44,11 +47,19 @@ public class CreateShiningStage {
         NeoForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(StageRedstoneNetwork::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkLoad);
+        NeoForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkUnload);
+        NeoForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onLevelTick);
         NeoForge.EVENT_BUS.addListener(LegacyStageLightCleanup::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(LegacyStageLightCleanup::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(LegacyStageLightCleanup::onLevelTick);
         NeoForge.EVENT_BUS.addListener(PositionZeroItemPolicy::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(StageLightingSettings::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(CameraViewing::onServerTick);
+        NeoForge.EVENT_BUS.addListener(CameraViewing::onLogout);
+        NeoForge.EVENT_BUS.addListener(CameraViewing::onChangedDimension);
+        NeoForge.EVENT_BUS.addListener(CameraViewing::onClone);
+        NeoForge.EVENT_BUS.addListener(CameraViewing::onServerStopping);
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
@@ -58,6 +69,7 @@ public class CreateShiningStage {
             // moves, with no block entity and no redstone involved (see SoundRelayHandler).
             MovementBehaviour.REGISTRY.register(ModBlocks.MICROPHONE.get(), new MicrophoneMovementBehaviour());
             MovementBehaviour.REGISTRY.register(ModBlocks.SPEAKER.get(), new SpeakerMovementBehaviour());
+            MovingInteractionBehaviour.REGISTRY.register(ModBlocks.MONITOR.get(), new MonitorMovingInteractionBehaviour());
         });
         LOGGER.info("Create Shining Stage loaded");
     }

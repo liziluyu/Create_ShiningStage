@@ -22,6 +22,10 @@ final class SableCompat {
         return LOADED ? SableIntegration.toWorldPosition(level, owner, position) : position;
     }
 
+    static Vec3 toRenderWorldPosition(Level level, BlockPos owner, Vec3 position, float partialTick) {
+        return LOADED ? SableIntegration.toRenderWorldPosition(level, owner, position, partialTick) : position;
+    }
+
     static boolean isInPlotGrid(Level level, BlockPos position) {
         return LOADED && SableIntegration.isInPlotGrid(level, position);
     }

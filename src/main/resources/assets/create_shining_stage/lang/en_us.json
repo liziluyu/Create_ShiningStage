@@ -1,4 +1,7 @@
 {
+  "block.create_shining_stage.camera": "Camera",
+  "block.create_shining_stage.monitor": "Monitor",
+  "block.create_shining_stage.camera.bound": "Camera bound to all selected monitors",
   "block.create_shining_stage.spotlight": "Spotlight",
   "block.create_shining_stage.spotlight_block": "Enclosed Spotlight",
   "block.create_shining_stage.fill_light": "Fill Light",
@@ -26,5 +29,11 @@
   "create_shining_stage.configuration.microphoneRange": "Microphone Range",
   "create_shining_stage.configuration.fillLightRange": "Fill Light Range",
   "create_shining_stage.configuration.speakerClusterRadius": "Speaker Grouping Radius",
-  "itemGroup.create_shining_stage": "Create Shining Stage"
+  "itemGroup.create_shining_stage": "Create Shining Stage",
+  "block.create_shining_stage.camera.select_target": "Right-click a monitor with the camera first, then place it.",
+  "block.create_shining_stage.camera.bind_failed": "The selected monitor is unavailable. Select a loaded monitor in this dimension.",
+  "block.create_shining_stage.monitor.selected": "%s monitor groups selected; click again to deselect.",
+  "block.create_shining_stage.monitor.selection_limit": "Select up to %s monitor groups. Deselect some groups first.",
+  "block.create_shining_stage.monitor.unloaded": "Nearby monitor chunks are unavailable. Wait for the full wall to load before selecting it.",
+  "item.create_shining_stage.camera.tooltip": "Right-click to select monitor groups; click again to deselect. Sneak-right-click air to clear. Place the camera to bind them all."
 }

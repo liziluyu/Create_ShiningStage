@@ -1,0 +1,337 @@
+package com.shiningstage.create_shining_stage;
+
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.UUID;
+import java.util.ArrayList;
+import java.util.Comparator;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.logging.LogUtils;
+import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
+
+import foundry.veil.api.client.render.VeilLevelPerspectiveRenderer;
+import foundry.veil.api.client.render.framebuffer.AdvancedFbo;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+
+/** Client-owned camera images. Servers only store monitor bindings, never images or render targets. */
+public final class ClientCameraFeeds {
+    public static final int PIXELS_PER_BLOCK = 64;
+    public static final int MAX_ACTIVE_CAMERAS = 2;
+    public static final int FRAMES_PER_SECOND = 20;
+    // Two color/depth targets per feed: 8M pixels reserve about 128 MiB in total.
+    private static final long MAX_TARGET_PIXELS = 8L * 1024 * 1024;
+    private static final int MAX_FEEDS = 8;
+    private static final long FRAME_INTERVAL_NS = 1_000_000_000L / FRAMES_PER_SECOND;
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    // Only the main view adds requests. Looking at a screen inside a camera image cannot start a
+    // second camera, and a screen never calls renderLevel while the world's buffers are in flight.
+    private static final Set<FeedKey> REQUESTED = new LinkedHashSet<>();
+    private static final Map<FeedKey, Feed> FEEDS = new LinkedHashMap<>();
+    private static final Map<SourceKey, ClientCameraSources.CameraPose> SOURCE_POSES = new HashMap<>();
+    private static float partialTick;
+    @Nullable private static ClientLevel level;
+    private static boolean renderingCamera;
+
+    private ClientCameraFeeds() {
+    }
+
+    public static boolean isRenderingCamera() {
+        return renderingCamera || VeilLevelPerspectiveRenderer.isRenderingPerspective();
+    }
+
+    /** Called only after the monitor renderer has established that its front faces this view. */
+    @Nullable
+    public static RenderType getRenderType(MonitorBlockEntity monitor, MonitorWall.Wall wall) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!wall.fullyLoaded()) return null;
+        GlobalPos source = wall.camera(monitor.getLevel());
+        if (level == null || level != minecraft.level
+            || (monitor.getLevel() != level && !(monitor.getLevel() instanceof VirtualRenderWorld)) || source == null
+            || !source.dimension().equals(level.dimension())) {
+            return null;
+        }
+        UUID cameraId = wall.cameraId(monitor.getLevel());
+        SourceKey sourceKey = new SourceKey(source.pos().immutable(), cameraId);
+        if (!isRenderingCamera()) ClientCameraViewing.request(monitor.getMonitorId(), cameraId);
+        if (resolveSource(sourceKey) == null) return null;
+        FeedKey key = new FeedKey(sourceKey, pixelSize(wall.width(), wall.height()),
+            pixelSize(wall.height(), wall.width()));
+        if (!isRenderingCamera()) {
+            REQUESTED.add(key);
+        }
+        Feed feed = FEEDS.get(key);
+        return feed != null && feed.ready && !feed.failed ? feed.screenType : null;
+    }
+
+    @Nullable
+    private static ClientCameraSources.CameraPose resolveSource(SourceKey source) {
+        if (!SOURCE_POSES.containsKey(source)) {
+            if (source.cameraId() != null && ClientCameraViewing.unavailable(source.cameraId())) {
+                SOURCE_POSES.put(source, null);
+                return null;
+            }
+            ClientCameraSources.CameraPose pose = ClientCameraSources.resolve(level, source.camera(), source.cameraId(), partialTick);
+            if (pose == null && source.cameraId() != null) pose = ClientCameraViewing.pose(source.cameraId(), partialTick);
+            SOURCE_POSES.put(source, pose);
+        }
+        return SOURCE_POSES.get(source);
+    }
+
+    /** Render before the main world pass, using visibility requests from its preceding frame. */
+    public static void renderFrame(RenderFrameEvent.Pre event) {
+        if (isRenderingCamera()) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        MonitorWall.clearRenderCache();
+        if (level != minecraft.level) {
+            reset();
+            level = minecraft.level;
+        }
+        if (level == null || minecraft.player == null) {
+            reset();
+            return;
+        }
+        partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        SOURCE_POSES.clear();
+
+        List<SourceKey> cameras = REQUESTED.stream().map(FeedKey::source).distinct()
+            .filter(source -> resolveSource(source) != null).limit(MAX_ACTIVE_CAMERAS).toList();
+        List<FeedKey> active = new ArrayList<>();
+        // Admit the same stable set as before (up to eight feeds), then divide the pixel
+        // budget by requested area. Small, ordinary monitors get their full density first;
+        // oversized monitors share what's left and keep their logical UV coordinates.
+        List<FeedKey> candidates = REQUESTED.stream().filter(key -> cameras.contains(key.source()))
+            .filter(key -> key.width() > 0 && key.height() > 0)
+            .sorted(Comparator.comparing((FeedKey key) -> !FEEDS.containsKey(key))
+                .thenComparingLong(key -> (long) key.width() * key.height()))
+            .limit(MAX_FEEDS).toList();
+        active.addAll(candidates);
+        REQUESTED.clear();
+
+        int maxTexture = Math.max(1, org.lwjgl.opengl.GL11C.glGetInteger(org.lwjgl.opengl.GL11C.GL_MAX_TEXTURE_SIZE));
+        Map<FeedKey, AllocationSize> allocations = allocateSizes(active, maxTexture);
+        Iterator<Map.Entry<FeedKey, Feed>> iterator = FEEDS.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<FeedKey, Feed> entry = iterator.next();
+            AllocationSize size = allocations.get(entry.getKey());
+            if (size == null) {
+                entry.getValue().free();
+                iterator.remove();
+            } else if (entry.getValue().resizeIfNeeded(size)) {
+                // Free every changed target before any replacement is allocated below, so
+                // resizing never temporarily exceeds the global framebuffer budget.
+            }
+        }
+        if (active.isEmpty() || minecraft.isPaused()) {
+            return;
+        }
+
+        long now = System.nanoTime();
+        renderingCamera = true;
+        minecraft.getProfiler().push("shining_stage_cameras");
+        try {
+            for (FeedKey key : active) {
+                BlockPos pos = key.source().camera();
+                AllocationSize size = allocations.get(key);
+                if (size == null) continue;
+                Feed feed = FEEDS.computeIfAbsent(key, ignored -> new Feed(key, size));
+                if (feed.failed || now - feed.lastRender < FRAME_INTERVAL_NS) {
+                    continue;
+                }
+                try {
+                    feed.allocate();
+                    ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
+                    if (cameraPose == null) continue;
+                    Quaternionf orientation = cameraPose.orientation();
+                    // Veil 4.3.2 appends the camera's orientation to modelView. Compensate so the
+                    // final view is R^-1, including pitch and roll on moving structures.
+                    Quaternionf inverse = new Quaternionf(orientation).conjugate();
+                    Matrix4f modelView = new Matrix4f().rotation(new Quaternionf(inverse).mul(inverse));
+                    float distance = Math.min(4, minecraft.options.getEffectiveRenderDistance());
+                    Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70),
+                        (float) key.width() / key.height(), 0.05f, distance * 16 + 16);
+                    Vector3d position = new Vector3d(cameraPose.position().x, cameraPose.position().y, cameraPose.position().z);
+
+                    // Frame.Pre follows the preceding frame's GUI. Establish world draw state
+                    // before the perspective renderer clears and fills its color/depth targets.
+                    RenderSystem.enableDepthTest();
+                    RenderSystem.depthMask(true);
+                    RenderSystem.enableCull();
+                    RenderSystem.disableBlend();
+                    RenderSystem.setShaderColor(1, 1, 1, 1);
+                    minecraft.getProfiler().push("camera");
+                    try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture()) {
+                        VeilLevelPerspectiveRenderer.render(feed.back, modelView, projection, position,
+                            orientation, distance, event.getPartialTick(), true);
+                    } finally {
+                        minecraft.getProfiler().pop();
+                    }
+                    feed.lastRender = now;
+                    feed.pending = true;
+                } catch (RuntimeException exception) {
+                    // Stop retrying this feed every frame. Leaving/re-entering the view or a resource
+                    // reload creates a new target and permits a retry.
+                    feed.failed = true;
+                    feed.free();
+                    LOGGER.error("Unable to render stage camera at {}", pos, exception);
+                }
+            }
+            // Publish together: even cameras which see each other's monitors sample the old frame.
+            for (Feed feed : FEEDS.values()) {
+                if (feed.pending && !feed.failed) {
+                    AdvancedFbo previous = feed.front;
+                    feed.front = feed.back;
+                    feed.back = previous;
+                    feed.ready = true;
+                    feed.pending = false;
+                }
+            }
+        } finally {
+            renderingCamera = false;
+            AdvancedFbo.unbind();
+            minecraft.getProfiler().pop();
+        }
+    }
+
+    /** World changes/logout/resource reloads must not retain images or GL allocations. */
+    public static void reset() {
+        MonitorWall.clearRenderCache();
+        FEEDS.values().forEach(Feed::free);
+        FEEDS.clear();
+        REQUESTED.clear();
+        SOURCE_POSES.clear();
+        ClientCameraSources.clearCache();
+        ClientCameraViewing.reset();
+        MonitorBindingOutliner.reset();
+        level = null;
+    }
+
+    /** UV density: the middle model spans four UV units (64 pixels); each outer border removes eight. */
+    public static int pixelSize(int blocks, int otherAxisBlocks) {
+        return blocks == 1 || otherAxisBlocks == 1 ? blocks * 56 : blocks * PIXELS_PER_BLOCK - 16;
+    }
+
+    public static int pixelOffset(int tile, int width, int height) {
+        return width == 1 || height == 1 ? tile * 56 : tile == 0 ? 0 : tile * PIXELS_PER_BLOCK - 8;
+    }
+
+    /**
+     * The budget counts allocated target pixels, not bytes: each pixel has color and depth
+     * attachments in both front/back targets (about 16 bytes total). Veil's shared extras are
+     * outside this mod's framebuffer budget. Dimensions only change when the active request set
+     * or a request's logical dimensions change.
+     */
+    private static Map<FeedKey, AllocationSize> allocateSizes(List<FeedKey> active, int maxTexture) {
+        Map<FeedKey, AllocationSize> result = new HashMap<>();
+        long remaining = MAX_TARGET_PIXELS;
+        int remainingCount = active.size();
+        for (FeedKey key : active.stream()
+            .sorted(Comparator.comparingLong(key -> (long) key.width() * key.height())).toList()) {
+            long requestedArea = (long) key.width() * key.height();
+            long fairShare = remainingCount == 0 ? 0 : remaining / remainingCount;
+            long allowedArea = Math.min(requestedArea, fairShare);
+            double scale = Math.min(1.0, Math.sqrt((double) allowedArea / requestedArea));
+            scale = Math.min(scale, (double) maxTexture / key.width());
+            scale = Math.min(scale, (double) maxTexture / key.height());
+            int width = Math.max(1, (int) Math.floor(key.width() * scale));
+            int height = Math.max(1, (int) Math.floor(key.height() * scale));
+            while ((long) width * height > allowedArea || width > maxTexture || height > maxTexture) {
+                if (width >= height && width > 1) width--;
+                else if (height > 1) height--;
+                else break;
+            }
+            result.put(key, new AllocationSize(width, height));
+            remaining -= (long) width * height;
+            remainingCount--;
+        }
+        return result;
+    }
+
+    private record AllocationSize(int width, int height) {
+    }
+
+    private record SourceKey(BlockPos camera, @Nullable UUID cameraId) {
+    }
+
+    private record FeedKey(SourceKey source, int width, int height) {
+    }
+
+    private static final class Feed {
+        private final FeedKey key;
+        private int targetWidth;
+        private int targetHeight;
+
+        private Feed(FeedKey key, AllocationSize size) {
+            this.key = key;
+            this.targetWidth = size.width();
+            this.targetHeight = size.height();
+        }
+
+        @Nullable private AdvancedFbo front;
+        @Nullable private AdvancedFbo back;
+        private final RenderType screenType = MonitorRenderTypes.createScreenType(
+            () -> front == null ? 0 : front.getColorTextureAttachment(0).getId());
+        private long lastRender;
+        private boolean ready;
+        private boolean pending;
+        private boolean failed;
+
+        private void allocate() {
+            if (front == null) {
+                front = createTarget();
+            }
+            if (back == null) {
+                back = createTarget();
+            }
+        }
+
+        private AdvancedFbo createTarget() {
+            return AdvancedFbo.withSize(targetWidth, targetHeight)
+                .setFilter(false, false).addColorTextureBuffer()
+                .setDepthTextureBuffer().build(true);
+        }
+
+        private boolean resizeIfNeeded(AllocationSize size) {
+            if (targetWidth == size.width() && targetHeight == size.height()) return false;
+            free();
+            targetWidth = size.width();
+            targetHeight = size.height();
+            lastRender = 0;
+            failed = false;
+            return true;
+        }
+
+        private void free() {
+            ready = false;
+            pending = false;
+            if (front != null) {
+                front.free();
+                front = null;
+            }
+            if (back != null) {
+                back.free();
+                back = null;
+            }
+        }
+    }
+}

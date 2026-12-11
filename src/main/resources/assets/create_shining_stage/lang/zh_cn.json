@@ -1,4 +1,7 @@
 {
+  "block.create_shining_stage.camera": "摄像机",
+  "block.create_shining_stage.monitor": "显示器",
+  "block.create_shining_stage.camera.bound": "摄像机已绑定到全部所选显示器",
   "block.create_shining_stage.spotlight": "聚光灯",
   "block.create_shining_stage.spotlight_block": "聚光灯方块",
   "block.create_shining_stage.fill_light": "补光灯",
@@ -26,5 +29,11 @@
   "create_shining_stage.configuration.microphoneRange": "麦克风监听范围",
   "create_shining_stage.configuration.fillLightRange": "补光灯照射范围",
   "create_shining_stage.configuration.speakerClusterRadius": "音响聚合半径",
-  "itemGroup.create_shining_stage": "闪耀舞台"
+  "itemGroup.create_shining_stage": "闪耀舞台",
+  "block.create_shining_stage.camera.select_target": "请先手持摄像机右键显示器，再放置摄像机。",
+  "block.create_shining_stage.camera.bind_failed": "所选显示器不可用；请在同一维度选择已加载的显示器。",
+  "block.create_shining_stage.monitor.selected": "已选择 %s 组显示器；再次点击可取消。",
+  "block.create_shining_stage.monitor.selection_limit": "最多选择 %s 组显示器，请先取消部分选择。",
+  "block.create_shining_stage.monitor.unloaded": "显示器周围区块尚未加载，请等待屏幕组完整加载后再选择。",
+  "item.create_shining_stage.camera.tooltip": "右键选择多组显示器，再次点击取消；潜行右键空气清空选择，放置后绑定全部目标。"
 }
