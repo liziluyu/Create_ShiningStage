@@ -109,7 +109,7 @@ dependencies {
     // Applied Energistics 2 - an *optional* runtime neighbour, so this is compileOnly and nothing is
     // declared in neoforge.mods.toml: the mod loads, and behaves identically, without AE2 installed.
     // Every AE2 type is confined to Ae2TrussFacade, which is only ever entered behind the
-    // ModList#isLoaded("ae2") guard in TrussBlockItem, so no AE2 class is loaded when it is absent.
+    // ModList#isLoaded("ae2") guard in Ae2Compat, so no AE2 class is loaded when it is absent.
     // The Modrinth repo is already in settings.gradle; AE2's own pom declares no dependencies, so no
     // transitive resolution happens either. In the dev runtime AE2 comes from run/mods, not from here.
     compileOnly "maven.modrinth:ae2:${ae2_version}"
@@ -168,7 +168,7 @@ tasks.register('stageSignalSolverRegression', JavaExec) {
     description = 'Runs dependency-free regression cases for the stage redstone graph solver.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.shiningstage.create_shining_stage.StageSignalSolverRegression'
+    mainClass = 'com.shiningstage.create_shining_stage.redstone.StageSignalSolverRegression'
 }
 
 tasks.named('check').configure {
@@ -184,7 +184,7 @@ tasks.register('stageLightLayerRegression', JavaExec) {
     description = 'Checks client light snapshots, packet replacement and concurrent section reads.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.shiningstage.create_shining_stage.StageLightLayerMergerRegression'
+    mainClass = 'com.shiningstage.create_shining_stage.lighting.StageLightLayerMergerRegression'
 }
 
 tasks.named('check').configure {
@@ -197,7 +197,7 @@ tasks.register('stageLightingHookRegression', JavaExec) {
     description = 'Checks that client light registration covers early block entity tick exits.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.shiningstage.create_shining_stage.StageLightingHookRegression'
+    mainClass = 'com.shiningstage.create_shining_stage.lighting.StageLightingHookRegression'
 }
 
 tasks.named('check').configure {
@@ -209,7 +209,7 @@ tasks.register('legacyLightCleanupRegression', JavaExec) {
     description = 'Checks recorded light migration across unloads, restarts and cached-light repair.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.shiningstage.create_shining_stage.LegacyLightCleanupRegression'
+    mainClass = 'com.shiningstage.create_shining_stage.lighting.LegacyLightCleanupRegression'
 }
 
 tasks.named('check').configure {

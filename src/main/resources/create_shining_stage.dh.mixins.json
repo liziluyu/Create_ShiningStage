@@ -2,16 +2,16 @@
   "required": false,
   "minVersion": "0.8",
   "package": "com.shiningstage.create_shining_stage.mixin",
-  "plugin": "com.shiningstage.create_shining_stage.mixin.DhMixinPlugin",
+  "plugin": "com.shiningstage.create_shining_stage.mixin.camera.dh.DhMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "DistantHorizonsCameraWrapperMixin",
-    "DistantHorizonsFarClipMixin",
-    "DistantHorizonsShortRangeMixin",
-    "DistantHorizonsIdentityViewMatrixMixin",
-    "DistantHorizonsIrisStateMixin",
-    "DistantHorizonsTemporalJitterMixin",
-    "DistantHorizonsTemporalAaMixin"
+    "camera.dh.DistantHorizonsCameraWrapperMixin",
+    "camera.dh.DistantHorizonsFarClipMixin",
+    "camera.dh.DistantHorizonsShortRangeMixin",
+    "camera.dh.DistantHorizonsIdentityViewMatrixMixin",
+    "camera.dh.DistantHorizonsIrisStateMixin",
+    "camera.dh.DistantHorizonsTemporalJitterMixin",
+    "camera.dh.DistantHorizonsTemporalAaMixin"
   ],
   "injectors": {
     "defaultRequire": 0

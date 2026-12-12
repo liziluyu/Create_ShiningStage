@@ -3,6 +3,28 @@ package com.shiningstage.create_shining_stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.shiningstage.create_shining_stage.camera.CameraViewing;
+import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineBlockEntity;
+import com.shiningstage.create_shining_stage.datagen.ShiningStageRecipeProvider;
+import com.shiningstage.create_shining_stage.lighting.LegacyStageLightCleanup;
+import com.shiningstage.create_shining_stage.lighting.StageLightingSettings;
+import com.shiningstage.create_shining_stage.microphone.MicrophoneMovementBehaviour;
+import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
+import com.shiningstage.create_shining_stage.monitor.MonitorMovingInteractionBehaviour;
+import com.shiningstage.create_shining_stage.monitor.MonitorTopologyLifecycle;
+import com.shiningstage.create_shining_stage.pole.PoleModelProvider;
+import com.shiningstage.create_shining_stage.position_zero.PositionZeroItemPolicy;
+import com.shiningstage.create_shining_stage.redstone.StageRedstoneNetwork;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModCreativeTabs;
+import com.shiningstage.create_shining_stage.registry.ModDataComponents;
+import com.shiningstage.create_shining_stage.registry.ModItems;
+import com.shiningstage.create_shining_stage.registry.ModMenuTypes;
+import com.shiningstage.create_shining_stage.sound.SoundRelayHandler;
+import com.shiningstage.create_shining_stage.speaker.SpeakerMovementBehaviour;
+import com.shiningstage.create_shining_stage.truss.TrussBlock;
+
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
 

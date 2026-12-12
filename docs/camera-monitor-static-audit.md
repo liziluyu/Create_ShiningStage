@@ -2,7 +2,7 @@
 
 **审计日期** 2026-12-12　·　**分支** `1.21.1neoforge`　·　**状态** 静态审查完成，修复与运行验证待开展
 
-审查范围覆盖当前工作区，包含未提交的录制距离、独立光照、远程观看及 Distant Horizons 兼容改动。源码链接按审查时的工作区行号标注，后续以类名和方法名定位为准。相关设计见[摄像机与显示器使用说明](camera-monitor.md)和[Iris 兼容方案](iris-camera-compatibility.md)。
+审查范围覆盖当前工作区，包含未提交的录制距离、独立光照、远程观看及 Distant Horizons 兼容改动。源码链接已按分包后的路径和行号更新，后续以类名和方法名定位为准。相关设计见[摄像机与显示器使用说明](camera-monitor.md)和[Iris 兼容方案](iris-camera-compatibility.md)。
 
 ## 1. 结论与修复决策
 
@@ -39,7 +39,7 @@
 
 ### H1　拆屏或卸载时，选屏线框可能对空形状取边界并崩溃
 
-**位置**　[MonitorBindingOutliner.java 61–75](../src/main/java/com/shiningstage/create_shining_stage/MonitorBindingOutliner.java#L61-L75) · [MonitorWall.java 56–68](../src/main/java/com/shiningstage/create_shining_stage/MonitorWall.java#L56-L68) · [ClientCameraFeeds.java 144–153](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L144-L153) · [CreateShiningStageClient.java 25–33](../src/main/java/com/shiningstage/create_shining_stage/CreateShiningStageClient.java#L25-L33)
+**位置**　[MonitorBindingOutliner.java 65–79](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBindingOutliner.java#L65-L79) · [MonitorWall.java 59–71](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorWall.java#L59-L71) · [ClientCameraFeeds.java 152–161](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L152-L161) · [CreateShiningStageClient.java 39–47](../src/main/java/com/shiningstage/create_shining_stage/CreateShiningStageClient.java#L39-L47)
 
 **触发与证据**　手持选中整墙的摄像机，保留被点击的成员，拆掉另一块屏。上一帧的墙体缓存可能仍包含刚变为空气的位置。线框在客户端 tick 结束时查询该缓存，缓存到下一次渲染帧开始时才清除。原版一帧可以处理多个 tick。对空形状调用 `VoxelShape.bounds()` 会抛出 `UnsupportedOperationException: No bounds for empty shape.`。线框路径没有处理该异常。
 
@@ -49,7 +49,7 @@
 
 ### H2　Sodium 可能收到了远程区块，却没有登记地形就绪状态
 
-**位置**　[ClientChunkCacheMixin.java 62–77](../src/main/java/com/shiningstage/create_shining_stage/mixin/ClientChunkCacheMixin.java#L62-L77) · [ClientCameraChunks.java 48–81](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraChunks.java#L48-L81) · [ClientCameraChunks.java 110–129](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraChunks.java#L110-L129)
+**位置**　[ClientChunkCacheMixin.java 62–77](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/ClientChunkCacheMixin.java#L62-L77) · [ClientCameraChunks.java 48–81](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraChunks.java#L48-L81) · [ClientCameraChunks.java 110–129](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraChunks.java#L110-L129)
 
 **触发与证据**　摄像机区块从一开始就在玩家原版缓存环外。本模组在 `replaceWithPacketData` 的 HEAD 解码并提前返回。Sodium 0.8.13 把方块数据登记挂在原方法内部调用 `ClientLevel.onChunkLoaded` 的指令上。本模组在自己的回调中手动调用该方法、发布 NeoForge 加载事件，均绕过了原指令上的注入。光照登记走另一条路径。Sodium 的 `ChunkTracker.updateMerged` 要求本区块及周围 3×3 范围同时具备方块和光照状态。
 
@@ -61,7 +61,7 @@
 
 ### H3　原版渲染器缺少远程视点专用的地形区段
 
-**位置**　[ClientCameraFeeds.java 212–243](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L212-L243) · [ClientCameraChunks.java 23–46](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraChunks.java#L23-L46) · [ClientChunkCacheMixin.java 52–77](../src/main/java/com/shiningstage/create_shining_stage/mixin/ClientChunkCacheMixin.java#L52-L77)
+**位置**　[ClientCameraFeeds.java 220–251](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L220-L251) · [ClientCameraChunks.java 23–46](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraChunks.java#L23-L46) · [ClientChunkCacheMixin.java 52–77](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/ClientChunkCacheMixin.java#L52-L77)
 
 **触发与证据**　未安装 Sodium，摄像机超出玩家主视角 `ViewArea` 的地形覆盖范围。Veil 4.3.2 的原版副视角路径用现有 `ViewArea` 重算可见列表。原版渲染区段的实际原点围绕玩家布置，`getRenderSectionAt` 和 `setDirty` 对水平坐标取模。远程区块已经能被读取，也不会自动为远程坐标生成对应网格。
 
@@ -73,7 +73,7 @@
 
 ### H4　移动显示器改绑后，后来开始跟踪的玩家可能读到旧绑定
 
-**位置**　[MonitorBinding.java 105–108](../src/main/java/com/shiningstage/create_shining_stage/MonitorBinding.java#L105-L108) · [MonitorBinding.java 132–144](../src/main/java/com/shiningstage/create_shining_stage/MonitorBinding.java#L132-L144) · [MonitorBinding.java 180–197](../src/main/java/com/shiningstage/create_shining_stage/MonitorBinding.java#L180-L197) · [MonitorBindingClient.java 11–22](../src/main/java/com/shiningstage/create_shining_stage/MonitorBindingClient.java#L11-L22) · [MonitorMovingInteractionBehaviour.java 25–37](../src/main/java/com/shiningstage/create_shining_stage/MonitorMovingInteractionBehaviour.java#L25-L37)
+**位置**　[MonitorBinding.java 109–112](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBinding.java#L109-L112) · [MonitorBinding.java 136–148](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBinding.java#L136-L148) · [MonitorBinding.java 184–201](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBinding.java#L184-L201) · [MonitorBindingClient.java 13–24](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBindingClient.java#L13-L24) · [MonitorMovingInteractionBehaviour.java 27–39](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorMovingInteractionBehaviour.java#L27-L39)
 
 **触发与证据**　显示器绑定 A 后装配到 Create 动态结构，移动中改绑 B。当前逻辑用 `entity.setBlock` 替换结构方块 NBT，再向现有跟踪者发自定义包。Create 6.0.10 的 `AbstractContraptionEntity.setBlock` 只更新 `blocks` 并广播状态。新玩家收到的结构出生数据由 `writeBlocksCompound(true)` 生成，优先读取装配时另存的 `updateTags`。存档也可以同时保存这两份数据。
 
@@ -85,7 +85,7 @@
 
 ### H5　稳定观看仍会按玩家遍历整个维度的实体跟踪表
 
-**位置**　[CameraViewing.java 122–130](../src/main/java/com/shiningstage/create_shining_stage/CameraViewing.java#L122-L130) · [CameraEntityTracking.java 13–25](../src/main/java/com/shiningstage/create_shining_stage/CameraEntityTracking.java#L13-L25) · [CameraChunkMapMixin.java 28–31](../src/main/java/com/shiningstage/create_shining_stage/mixin/CameraChunkMapMixin.java#L28-L31) · [ChunkMapTrackedEntityMixin.java 29–43](../src/main/java/com/shiningstage/create_shining_stage/mixin/ChunkMapTrackedEntityMixin.java#L29-L43)
+**位置**　[CameraViewing.java 128–136](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraViewing.java#L128-L136) · [CameraEntityTracking.java 15–27](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraEntityTracking.java#L15-L27) · [CameraChunkMapMixin.java 28–31](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/CameraChunkMapMixin.java#L28-L31) · [ChunkMapTrackedEntityMixin.java 29–43](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/ChunkMapTrackedEntityMixin.java#L29-L43)
 
 **触发与证据**　只要本轮或上一轮有活动姿态，服务端每 5 tick 都调用 `refresh`。实现遍历整个 `entityMap` 并逐个执行 `updatePlayer`。即使玩家、镜头和区块集合完全静止也成立。注入的 `canSee` 还会先计算 Sable 世界位置，未订阅的普通玩家也可能负担这一额外计算。
 
@@ -104,7 +104,7 @@
 
 ### H6　空订阅请求绕过限流，并在没有订阅时触发全量清理
 
-**位置**　[CameraViewing.java 46–65](../src/main/java/com/shiningstage/create_shining_stage/CameraViewing.java#L46-L65) · [CameraViewing.java 151–169](../src/main/java/com/shiningstage/create_shining_stage/CameraViewing.java#L151-L169) · [CameraChunkMapMixin.java 28–31](../src/main/java/com/shiningstage/create_shining_stage/mixin/CameraChunkMapMixin.java#L28-L31)
+**位置**　[CameraViewing.java 52–71](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraViewing.java#L52-L71) · [CameraViewing.java 157–175](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraViewing.java#L157-L175) · [CameraChunkMapMixin.java 28–31](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/CameraChunkMapMixin.java#L28-L31)
 
 **触发与证据**　空列表在 5 tick 限流检查之前进入 `remove`。即使找不到对应的观看记录，代码仍会调用 `clear`，发送空快照并刷新全部跟踪实体。现有限流时间还会随观看记录一起删除。
 
@@ -118,7 +118,7 @@
 
 ### M1　两个来源仍可在同一帧触发八次世界渲染
 
-**位置**　[ClientCameraFeeds.java 39–45](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L39-L45) · [ClientCameraFeeds.java 163–209](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L163-L209) · [ClientCameraFeeds.java 233–260](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L233-L260) · [ClientCameraFeeds.java 331–335](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L331-L335)
+**位置**　[ClientCameraFeeds.java 47–53](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L47-L53) · [ClientCameraFeeds.java 171–217](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L171-L217) · [ClientCameraFeeds.java 241–268](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L241-L268) · [ClientCameraFeeds.java 339–343](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L339-L343)
 
 **触发与影响**　画面键包含来源和逻辑宽高。一个镜头绑定八种尺寸时会有八份独立画面。每份单独限速至 20 FPS，使用同一个时间戳判断到期，首次更新或同步到期时可能集中在同一帧。稳定保留八份且渲染能力充足时，理论上限为每秒 160 次额外世界渲染。小屏减少的是像素工作量，世界遍历、实体绘制和状态切换依然存在。
 
@@ -128,7 +128,7 @@
 
 ### M2　每次 Sodium 拍摄前后都会遍历所有已加载渲染区域
 
-**位置**　[SodiumCameraRenderState.java 50–79](../src/main/java/com/shiningstage/create_shining_stage/SodiumCameraRenderState.java#L50-L79) · [SodiumCameraRenderState.java 109–135](../src/main/java/com/shiningstage/create_shining_stage/SodiumCameraRenderState.java#L109-L135) · [SodiumCameraRenderState.java 185–197](../src/main/java/com/shiningstage/create_shining_stage/SodiumCameraRenderState.java#L185-L197)
+**位置**　[SodiumCameraRenderState.java 50–79](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumCameraRenderState.java#L50-L79) · [SodiumCameraRenderState.java 109–135](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumCameraRenderState.java#L109-L135) · [SodiumCameraRenderState.java 185–197](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumCameraRenderState.java#L185-L197)
 
 **触发与影响**　每次进入和退出拍摄都通过反射调用各区域的 `clearAllCachedBatches`，并要求重新计算可见列表。若 M1 的八份画面同帧到期，单帧可有 16 次全区域遍历。按每秒 160 次拍摄推算，上限为每秒 320 次遍历。这里统计的是绘制指令缓存失效，与地形网格重建是不同的工作。
 
@@ -138,17 +138,17 @@
 
 ### M3　动态摄像机索引把正常的查询未命中当作缓存失效
 
-**位置**　[ClientCameraSources.java 42–51](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraSources.java#L42-L51) · [ClientCameraSources.java 101–122](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraSources.java#L101-L122)
+**位置**　[ClientCameraSources.java 45–54](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraSources.java#L45-L54) · [ClientCameraSources.java 104–125](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraSources.java#L104-L125)
 
 **触发与影响**　查询目标 UUID 时，只要某个结构没有该摄像机，`findById` 就会删除这整个结构的索引并重新扫描方块表。目标已拆除、尚未同步或位于最后一个结构时，大量无关结构会反复重建索引。单帧姿态缓存只能消除该帧中同一来源的重复解析。
 
-**推荐修复**　让索引与结构数据版本绑定，正常未命中直接返回。结构重新读取、捕获方块替换、身份修改时失效。对原本命中但 NBT 身份已经变化的条目做受控重建。复用项目中 [ContraptionMixin.java 30–45](../src/main/java/com/shiningstage/create_shining_stage/mixin/ContraptionMixin.java#L30-L45) 的结构读入时机，并补上增量修改路径。
+**推荐修复**　让索引与结构数据版本绑定，正常未命中直接返回。结构重新读取、捕获方块替换、身份修改时失效。对原本命中但 NBT 身份已经变化的条目做受控重建。复用项目中 [ContraptionMixin.java 30–45](../src/main/java/com/shiningstage/create_shining_stage/mixin/spotlight/ContraptionMixin.java#L30-L45) 的结构读入时机，并补上增量修改路径。
 
 **验收**　多座静止结构中只有一台摄像机，分别查询存在与不存在的 UUID。预热后未变化的结构不再每帧重建，重新装配或替换摄像机后能恢复正确查找。
 
 ### M4　大屏幕墙整批加载时可能出现平方级拓扑计算
 
-**位置**　[MonitorBlockEntity.java 33–42](../src/main/java/com/shiningstage/create_shining_stage/MonitorBlockEntity.java#L33-L42) · [MonitorTopologyLifecycle.java 67–76](../src/main/java/com/shiningstage/create_shining_stage/MonitorTopologyLifecycle.java#L67-L76) · [MonitorBlock.java 110–118](../src/main/java/com/shiningstage/create_shining_stage/MonitorBlock.java#L110-L118) · [MonitorWall.java 70–143](../src/main/java/com/shiningstage/create_shining_stage/MonitorWall.java#L70-L143)
+**位置**　[MonitorBlockEntity.java 36–45](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBlockEntity.java#L36-L45) · [MonitorTopologyLifecycle.java 69–78](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorTopologyLifecycle.java#L69-L78) · [MonitorBlock.java 114–122](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBlock.java#L114-L122) · [MonitorWall.java 73–146](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorWall.java#L73-L146)
 
 **触发与影响**　每个成员加载或收到相邻变化时都可以按位置调度刷新。每个位置的刷新又会广度优先遍历整个连通分量，重算模型和绑定。若 N 个不同成员各执行一次完整刷新，成员访问量为 N²，尚未计入相邻方块读取、临时集合和同步开销。
 
@@ -164,7 +164,7 @@
 
 ### M5　移动端点查找与选屏线框反复全局扫描
 
-**位置**　[MonitorBinding.java 78–103](../src/main/java/com/shiningstage/create_shining_stage/MonitorBinding.java#L78-L103) · [CameraViewing.java 178–206](../src/main/java/com/shiningstage/create_shining_stage/CameraViewing.java#L178-L206) · [CameraBlockItem.java 23–41](../src/main/java/com/shiningstage/create_shining_stage/CameraBlockItem.java#L23-L41) · [CameraBlock.java 65–89](../src/main/java/com/shiningstage/create_shining_stage/CameraBlock.java#L65-L89) · [MonitorBindingOutliner.java 61–90](../src/main/java/com/shiningstage/create_shining_stage/MonitorBindingOutliner.java#L61-L90) · [MonitorBindingOutliner.java 107–127](../src/main/java/com/shiningstage/create_shining_stage/MonitorBindingOutliner.java#L107-L127)
+**位置**　[MonitorBinding.java 82–107](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBinding.java#L82-L107) · [CameraViewing.java 184–212](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraViewing.java#L184-L212) · [CameraBlockItem.java 27–45](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraBlockItem.java#L27-L45) · [CameraBlock.java 72–96](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraBlock.java#L72-L96) · [MonitorBindingOutliner.java 65–94](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBindingOutliner.java#L65-L94) · [MonitorBindingOutliner.java 111–131](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBindingOutliner.java#L111-L131)
 
 **触发与影响**　查不到静态设备后，服务端会扫描维度内所有实体及有关结构的方块表。摄像机姿态已有同 tick 共享，但显示器查找仍会重复执行。放置预检和实际绑定各解析一遍，物品最多选择 256 组。客户端手持选屏物品时也会逐目标扫描显示器和动态结构。
 
@@ -174,7 +174,7 @@
 
 ### M6　部分只读查询仍可能创建临时票据或同步等待
 
-**位置**　[MonitorWall.java 113–149](../src/main/java/com/shiningstage/create_shining_stage/MonitorWall.java#L113-L149) · [MonitorBinding.java 63–75](../src/main/java/com/shiningstage/create_shining_stage/MonitorBinding.java#L63-L75) · [CameraBlockEntity.java 98–105](../src/main/java/com/shiningstage/create_shining_stage/CameraBlockEntity.java#L98-L105) · [CameraViewing.java 178–181](../src/main/java/com/shiningstage/create_shining_stage/CameraViewing.java#L178-L181) · [MonitorBlockEntity.java 111–117](../src/main/java/com/shiningstage/create_shining_stage/MonitorBlockEntity.java#L111-L117)
+**位置**　[MonitorWall.java 116–152](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorWall.java#L116-L152) · [MonitorBinding.java 67–79](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBinding.java#L67-L79) · [CameraBlockEntity.java 100–107](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraBlockEntity.java#L100-L107) · [CameraViewing.java 184–187](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraViewing.java#L184-L187) · [MonitorBlockEntity.java 114–120](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBlockEntity.java#L114-L120)
 
 **触发与证据**　服务端的 `hasChunkAt` 可以在持有者票据等级符合要求、FULL 数据还没准备好时返回真。后续 `Level.getBlockState` 和 `getBlockEntity` 可能走要求区块存在的路径。原版缓存未命中时，`ServerChunkCache.getChunkFutureMainThread` 可添加 `TicketType.UNKNOWN` 并等待完成。风险集中在拓扑边界、旧绑定迁移和端点核对。订阅半径枚举本身已经使用 `getChunkNow`。
 
@@ -184,7 +184,7 @@
 
 ### M7　允许发送 FULL 区块，但后续增量更新与发送依赖没有同时补齐
 
-**位置**　[CameraChunkMapMixin.java 33–55](../src/main/java/com/shiningstage/create_shining_stage/mixin/CameraChunkMapMixin.java#L33-L55) · [CameraChunkSubscriptions.java 44–74](../src/main/java/com/shiningstage/create_shining_stage/CameraChunkSubscriptions.java#L44-L74) · [CameraChunkSubscriptions.java 83–106](../src/main/java/com/shiningstage/create_shining_stage/CameraChunkSubscriptions.java#L83-L106) · [CameraViewing.java 122–130](../src/main/java/com/shiningstage/create_shining_stage/CameraViewing.java#L122-L130)
+**位置**　[CameraChunkMapMixin.java 33–55](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/CameraChunkMapMixin.java#L33-L55) · [CameraChunkSubscriptions.java 44–74](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraChunkSubscriptions.java#L44-L74) · [CameraChunkSubscriptions.java 83–106](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraChunkSubscriptions.java#L83-L106) · [CameraViewing.java 128–136](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraViewing.java#L128-L136)
 
 **触发与证据**　原版 `ChunkHolder.getChunkToSend` 在发送依赖未完成或区块未达到 ticking 时都可能返回空。当前全局回退只要有观看者需要该坐标，且 `getChunkNow` 返回光照正确的区块，就允许发送。光照正确标志不能证明所有发送依赖均已完成。原版 `blockChanged` 和 `sectionLightChanged` 又依赖 ticking 区块。仅向接收人列表加入观看者，无法补发从未被原版记录的变化。
 
@@ -200,7 +200,7 @@
 
 ### L1　合并屏幕时，失效的旧来源可能覆盖可用绑定
 
-**位置**　[MonitorWall.java 94–109](../src/main/java/com/shiningstage/create_shining_stage/MonitorWall.java#L94-L109)
+**位置**　[MonitorWall.java 97–112](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorWall.java#L97-L112)
 
 **触发与影响**　合并时按左下角开始的顺序选择第一份非空位置记录。若该镜头已经拆除，后面的可用绑定会被覆盖。镜头暂时卸载、已装配移走时也可能在旧位置找不到它。
 
@@ -210,7 +210,7 @@
 
 ### L2　订阅和绘制对两个来源名额采用不同排序
 
-**位置**　[ClientCameraViewing.java 31–61](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraViewing.java#L31-L61) · [ClientCameraFeeds.java 103–119](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L103-L119) · [ClientCameraFeeds.java 163–176](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L163-L176)
+**位置**　[ClientCameraViewing.java 31–61](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraViewing.java#L31-L61) · [ClientCameraFeeds.java 111–127](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L111-L127) · [ClientCameraFeeds.java 171–184](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L171-L184)
 
 **触发与影响**　订阅按运行状态和屏幕距离决定，绘制按上一帧请求插入顺序选取前两个有效来源。三路以上同时可见时，可能传输了未绘制的来源，或优先绘制较远的本地画面。
 
@@ -220,7 +220,7 @@
 
 ### L3　Iris XHFP 裁剪透明度固定为 0.1
 
-**位置**　[SodiumFeedShaderCompat.java 22–32](../src/main/java/com/shiningstage/create_shining_stage/SodiumFeedShaderCompat.java#L22-L32) · [SodiumFeedShaderCompat.java 79–97](../src/main/java/com/shiningstage/create_shining_stage/SodiumFeedShaderCompat.java#L79-L97) · [兼容方案第 13 节](iris-camera-compatibility.md#L674)
+**位置**　[SodiumFeedShaderCompat.java 22–30](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumFeedShaderCompat.java#L22-L30) · [SodiumFeedShaderCompat.java 77–95](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumFeedShaderCompat.java#L77-L95) · [兼容方案第 13 节](iris-camera-compatibility.md#L674)
 
 **触发与影响**　Iris XHFP 顶点编码缺失 Sodium 原生材质裁剪信息，当前代码为支持片元丢弃的画面统一采用本地 BSL 配置值。其他材质或光影包边缘可能过度裁剪或留下残边。
 
@@ -230,7 +230,7 @@
 
 ### L4　取消最后一次选择后空列表组件仍然存在
 
-**位置**　[MonitorSelections.java 69–87](../src/main/java/com/shiningstage/create_shining_stage/MonitorSelections.java#L69-L87) · [ModBlocks.java 83–87](../src/main/java/com/shiningstage/create_shining_stage/ModBlocks.java#L83-L87)
+**位置**　[MonitorSelections.java 72–90](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorSelections.java#L72-L90) · [ModBlocks.java 100–104](../src/main/java/com/shiningstage/create_shining_stage/registry/ModBlocks.java#L100-L104)
 
 **触发与影响**　右键取消最后一组选屏会写入空列表，而潜行清空直接移除组件。两种物品选择数均为零，但组件不同，可能无法与普通摄像机堆叠。
 
@@ -240,7 +240,7 @@
 
 ### L5　移动显示器拒绝副手摄像机
 
-**位置**　[MonitorMovingInteractionBehaviour.java 17–23](../src/main/java/com/shiningstage/create_shining_stage/MonitorMovingInteractionBehaviour.java#L17-L23) · [MonitorBlock.java 131–154](../src/main/java/com/shiningstage/create_shining_stage/MonitorBlock.java#L131-L154) · [MonitorBindingOutliner.java 48–53](../src/main/java/com/shiningstage/create_shining_stage/MonitorBindingOutliner.java#L48-L53)
+**位置**　[MonitorMovingInteractionBehaviour.java 19–25](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorMovingInteractionBehaviour.java#L19-L25) · [MonitorBlock.java 135–158](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBlock.java#L135-L158) · [MonitorBindingOutliner.java 52–57](../src/main/java/com/shiningstage/create_shining_stage/monitor/MonitorBindingOutliner.java#L52-L57)
 
 **触发与影响**　普通显示器按实际交互手处理，线框也读取双手物品，但动态结构路径显式拒绝副手。相同设备在装配前后可能出现交互差异。
 
@@ -256,7 +256,7 @@
 
 ### R1　Veil 静态相机可能延长旧世界的存活时间
 
-**位置**　[ClientCameraFeeds.java 76–89](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L76-L89) · [ClientCameraFeeds.java 271–285](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraFeeds.java#L271-L285) · Veil `VeilLevelPerspectiveRenderer.CAMERA`
+**位置**　[ClientCameraFeeds.java 84–97](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L84-L97) · [ClientCameraFeeds.java 279–293](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraFeeds.java#L279-L293) · Veil `VeilLevelPerspectiveRenderer.CAMERA`
 
 本模组重置时清空了观察者。Veil 的静态副视角相机继承原版 `Camera`，后者在 `setup` 保存世界和实体引用。审查到的路径中没有看到与本次拍摄对应的 `reset()`。可能滞留最近一次拍摄使用的世界，不能据此推断每次换世界都会累积泄漏。
 
@@ -264,7 +264,7 @@
 
 ### R2　远程区块查询可能与主线程缓存更新并发
 
-**位置**　[ClientCameraChunks.java 16–46](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraChunks.java#L16-L46) · [ClientCameraChunks.java 89–116](../src/main/java/com/shiningstage/create_shining_stage/ClientCameraChunks.java#L89-L116) · [ClientChunkCacheMixin.java 52–60](../src/main/java/com/shiningstage/create_shining_stage/mixin/ClientChunkCacheMixin.java#L52-L60)
+**位置**　[ClientCameraChunks.java 16–46](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraChunks.java#L16-L46) · [ClientCameraChunks.java 89–116](../src/main/java/com/shiningstage/create_shining_stage/camera/ClientCameraChunks.java#L89-L116) · [ClientChunkCacheMixin.java 52–60](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/ClientChunkCacheMixin.java#L52-L60)
 
 原版后台可见性和网格任务能够经 `hasAllNeighbors` 查询区块。远程缓存使用普通集合，`get` 还会调用可能释放旧世界状态的 `bind`。实际是否读到正在修改的数据取决于任务时序与后端。
 
@@ -272,7 +272,7 @@
 
 ### R3　水下雾色的过渡历史可能在视角间共享
 
-**位置**　[CameraLevelRendererMixin.java 17–32](../src/main/java/com/shiningstage/create_shining_stage/mixin/CameraLevelRendererMixin.java#L17-L32) · [CameraLightTextureMixin.java 12–24](../src/main/java/com/shiningstage/create_shining_stage/mixin/CameraLightTextureMixin.java#L12-L24) · [CameraPerspectiveContext.java 13–24](../src/main/java/com/shiningstage/create_shining_stage/CameraPerspectiveContext.java#L13-L24)
+**位置**　[CameraLevelRendererMixin.java 17–32](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/CameraLevelRendererMixin.java#L17-L32) · [CameraLightTextureMixin.java 12–24](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/CameraLightTextureMixin.java#L12-L24) · [CameraPerspectiveContext.java 13–24](../src/main/java/com/shiningstage/create_shining_stage/camera/CameraPerspectiveContext.java#L13-L24)
 
 原版 `FogRenderer` 的水下目标雾色、上次雾色与过渡起点为静态字段。摄像机独立光照贴图和 Boss 效果隔离没有覆盖这些变量。主视角和镜头位于不同水下群系时，连续拍摄可能反复改变过渡历史。
 
@@ -280,7 +280,7 @@
 
 ### R4　可选模组版本变化可能让兼容逻辑部分失效
 
-**位置**　[SodiumCameraRenderState.java 147–182](../src/main/java/com/shiningstage/create_shining_stage/SodiumCameraRenderState.java#L147-L182) · [SodiumFeedShaderCompat.java 57–97](../src/main/java/com/shiningstage/create_shining_stage/SodiumFeedShaderCompat.java#L57-L97) · [DhMixinPlugin.java 10–26](../src/main/java/com/shiningstage/create_shining_stage/mixin/DhMixinPlugin.java#L10-L26) · [DistantHorizonsTemporalAaMixin.java 19–33](../src/main/java/com/shiningstage/create_shining_stage/mixin/DistantHorizonsTemporalAaMixin.java#L19-L33) · [DistantHorizonsTemporalJitterMixin.java 20–34](../src/main/java/com/shiningstage/create_shining_stage/mixin/DistantHorizonsTemporalJitterMixin.java#L20-L34) · [DH Mixin 配置](../src/main/resources/create_shining_stage.dh.mixins.json)
+**位置**　[SodiumCameraRenderState.java 147–182](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumCameraRenderState.java#L147-L182) · [SodiumFeedShaderCompat.java 55–95](../src/main/java/com/shiningstage/create_shining_stage/compat/sodium/SodiumFeedShaderCompat.java#L55-L95) · [DhMixinPlugin.java 10–26](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/dh/DhMixinPlugin.java#L10-L26) · [DistantHorizonsTemporalAaMixin.java 19–33](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/dh/DistantHorizonsTemporalAaMixin.java#L19-L33) · [DistantHorizonsTemporalJitterMixin.java 20–34](../src/main/java/com/shiningstage/create_shining_stage/mixin/camera/dh/DistantHorizonsTemporalJitterMixin.java#L20-L34) · [DH Mixin 配置](../src/main/resources/create_shining_stage.dh.mixins.json)
 
 Sodium 使用私有字段反射，着色器修补依赖源码字符串。DH 使用方法描述符、字段访问顺序与可选注入。版本变化可能使其中一部分跳过，其他部分仍然启用。DH 3.3.3 是本次适配目标，其抗抖效果没有经过游戏验证。
 

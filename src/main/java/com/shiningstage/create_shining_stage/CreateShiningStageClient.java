@@ -1,10 +1,24 @@
 package com.shiningstage.create_shining_stage;
 
+import com.shiningstage.create_shining_stage.camera.ClientCameraFeeds;
+import com.shiningstage.create_shining_stage.camera.ClientCameraViewing;
+import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineRenderer;
+import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineScreen;
+import com.shiningstage.create_shining_stage.compat.iris.IrisCameraRenderState;
+import com.shiningstage.create_shining_stage.lighting.ClientStageLighting;
+import com.shiningstage.create_shining_stage.lighting.StageLightingSettings;
+import com.shiningstage.create_shining_stage.monitor.MonitorBindingOutliner;
+import com.shiningstage.create_shining_stage.monitor.MonitorRenderer;
+import com.shiningstage.create_shining_stage.position_zero.PositionZeroItemPolicy;
+import com.shiningstage.create_shining_stage.position_zero.PositionZeroRenderer;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModMenuTypes;
+import com.shiningstage.create_shining_stage.speaker.SpeakerBindingOutliner;
+import com.shiningstage.create_shining_stage.spotlight.SpotlightRenderer;
+
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -18,7 +32,7 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 @Mod(value = CreateShiningStage.MOD_ID, dist = Dist.CLIENT)
 public class CreateShiningStageClient {
     public CreateShiningStageClient(IEventBus modEventBus) {
-        modEventBus.addListener(this::clientSetup);
+        modEventBus.addListener(IrisCameraRenderState::onClientSetup);
         modEventBus.addListener(this::registerRenderers);
         modEventBus.addListener(this::registerMenuScreens);
         modEventBus.addListener(this::registerReloadListeners);
@@ -54,14 +68,6 @@ public class CreateShiningStageClient {
                 PositionZeroItemPolicy.resetClient();
                 ClientCameraFeeds.reset();
             });
-    }
-
-    private void clientSetup(FMLClientSetupEvent event) {
-        // Use the loading list here, before client setup completes and before a world starts.
-        // VanillaRenderingPipeline's constructor updates Iris' global mesh settings.
-        if (FMLLoader.getLoadingModList().getModFileById("iris") != null) {
-            event.enqueueWork(IrisCameraRenderState::initialize);
-        }
     }
 
     private void registerMenuScreens(RegisterMenuScreensEvent event) {
