@@ -9,10 +9,14 @@ import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -25,6 +29,7 @@ public class CameraBlockEntity extends SmartBlockEntity {
 
     @Nullable
     private UUID cameraId;
+    private ScrollValueBehaviour range;
 
     public CameraBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntityTypes.CAMERA.get(), pos, state);
@@ -32,6 +37,28 @@ public class CameraBlockEntity extends SmartBlockEntity {
 
     @Override
     public void addBehaviours(java.util.List<BlockEntityBehaviour> behaviours) {
+        range = new ScrollValueBehaviour(
+            Component.translatable("block.create_shining_stage.camera.range"),
+            this, new CameraRangeValueBoxTransform()) {
+            @Override
+            public boolean bypassesInput(ItemStack mainhandItem) {
+                return mainhandItem.getItem() instanceof BlockItem;
+            }
+        }.between(CameraRange.MIN, CameraRange.MAX);
+        // SmartBlockEntity invokes addBehaviours from its constructor, before this class's fields initialize.
+        range.value = CameraRange.DEFAULT;
+        behaviours.add(range);
+    }
+
+    /** Effective persisted camera range in chunks. */
+    public int getRange() {
+        return CameraRange.clamp(range == null ? CameraRange.DEFAULT : range.getValue());
+    }
+
+    /** Range stored by ScrollValueBehaviour in a contraption's captured block entity data. */
+    public static int readRange(CompoundTag tag) {
+        return CameraRange.clamp(tag.contains("ScrollValue")
+            ? tag.getInt("ScrollValue") : CameraRange.DEFAULT);
     }
 
     @Override
@@ -39,6 +66,7 @@ public class CameraBlockEntity extends SmartBlockEntity {
         super.onLoad();
         if (level == null) return;
         if (level.isClientSide) {
+            range.value = CameraRange.clamp(range.getValue());
             CLIENT_CAMERAS.add(this);
         } else {
             ensureCameraId();
@@ -87,5 +115,7 @@ public class CameraBlockEntity extends SmartBlockEntity {
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
         cameraId = tag.hasUUID("CameraId") ? tag.getUUID("CameraId") : null;
+        int savedRange = readRange(tag);
+        if (range != null) range.value = CameraRange.clamp(savedRange);
     }
 }

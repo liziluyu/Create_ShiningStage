@@ -57,7 +57,8 @@ public final class ClientCameraSources {
             Vec3 forward = mountedPoint(level, contraptionEntity,
                 aperture.add(facing.getStepX(), facing.getStepY(), facing.getStepZ()), partialTick).subtract(position);
             Vec3 up = mountedPoint(level, contraptionEntity, aperture.add(0, 1, 0), partialTick).subtract(position);
-            return pose(position, forward, up);
+            int range = info.nbt() == null ? CameraRange.DEFAULT : CameraBlockEntity.readRange(info.nbt());
+            return pose(position, forward, up, range);
         }
         return null;
     }
@@ -72,7 +73,7 @@ public final class ClientCameraSources {
         Vec3 forward = SableCompat.toRenderWorldPosition(level, pos,
             aperture.add(facing.getStepX(), facing.getStepY(), facing.getStepZ()), partialTick).subtract(position);
         Vec3 up = SableCompat.toRenderWorldPosition(level, pos, aperture.add(0, 1, 0), partialTick).subtract(position);
-        return pose(position, forward, up);
+        return pose(position, forward, up, camera.getRange());
     }
 
     private static Vec3 mountedPoint(ClientLevel level, AbstractContraptionEntity entity, Vec3 localPoint,
@@ -81,13 +82,13 @@ public final class ClientCameraSources {
         return SableCompat.toRenderWorldPosition(level, entity.blockPosition(), plotPoint, partialTick);
     }
 
-    private static CameraPose pose(Vec3 position, Vec3 forward, Vec3 up) {
+    private static CameraPose pose(Vec3 position, Vec3 forward, Vec3 up, int range) {
         Vector3f f = new Vector3f((float) forward.x, (float) forward.y, (float) forward.z).normalize();
         Vector3f u = new Vector3f((float) up.x, (float) up.y, (float) up.z).normalize();
         Vector3f right = new Vector3f(f).cross(u).normalize();
         u = new Vector3f(right).cross(f).normalize();
         Matrix3f basis = new Matrix3f().setColumn(0, right).setColumn(1, u).setColumn(2, new Vector3f(f).negate());
-        return new CameraPose(position, new Quaternionf().setFromUnnormalized(basis));
+        return new CameraPose(position, new Quaternionf().setFromUnnormalized(basis), range);
     }
 
     private static BlockPos findByOriginalPos(Contraption contraption, BlockPos originalPos) {
@@ -124,6 +125,6 @@ public final class ClientCameraSources {
         CAMERA_POSITIONS.clear();
     }
 
-    public record CameraPose(Vec3 position, Quaternionf orientation) {
+    public record CameraPose(Vec3 position, Quaternionf orientation, int range) {
     }
 }

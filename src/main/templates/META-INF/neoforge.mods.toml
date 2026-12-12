@@ -8,6 +8,9 @@ config="${mod_id}.mixins.json"
 [[mixins]]
 config="${mod_id}.iris.mixins.json"
 
+[[mixins]]
+config="${mod_id}.dh.mixins.json"
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"

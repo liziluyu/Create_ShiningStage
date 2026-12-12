@@ -20,9 +20,12 @@ import foundry.veil.api.client.render.framebuffer.AdvancedFbo;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Marker;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 import org.jetbrains.annotations.Nullable;
@@ -47,9 +50,15 @@ public final class ClientCameraFeeds {
     private static final Set<FeedKey> REQUESTED = new LinkedHashSet<>();
     private static final Map<FeedKey, Feed> FEEDS = new LinkedHashMap<>();
     private static final Map<SourceKey, ClientCameraSources.CameraPose> SOURCE_POSES = new HashMap<>();
+    private static final Set<SourceKey> LOCAL_SOURCES = new LinkedHashSet<>();
     private static float partialTick;
     @Nullable private static ClientLevel level;
     private static boolean renderingCamera;
+    @Nullable private static Marker observer;
+    // One 16x16 map for all feeds. Like the main lightmap, its dynamic texture is registered
+    // with the client's TextureManager and lives across level changes and resource reloads.
+    @Nullable private static LightTexture cameraLight;
+    private static long lightTick = Long.MIN_VALUE;
 
     private ClientCameraFeeds() {
     }
@@ -58,9 +67,31 @@ public final class ClientCameraFeeds {
         return renderingCamera || VeilLevelPerspectiveRenderer.isRenderingPerspective();
     }
 
+    /** Only our own pass may override the lightmap, never another mod's Veil perspective. */
+    @Nullable
+    public static LightTexture activeCameraLight() {
+        return renderingCamera && RenderSystem.isOnRenderThread() ? cameraLight : null;
+    }
+
+    private static void prepareCameraView(Minecraft minecraft, ClientCameraSources.CameraPose pose) {
+        // Veil falls back to the player even for a null entity. A non-living observer keeps
+        // fog and sky tied to the lens without inheriting effects. Never add it to the level.
+        if (observer == null) observer = new Marker(EntityType.MARKER, level);
+        observer.moveTo(pose.position().x, pose.position().y, pose.position().z, 0, 0);
+
+        if (cameraLight == null) cameraLight = new LightTexture(minecraft.gameRenderer, minecraft);
+        long tick = level.getGameTime();
+        if (lightTick != tick) {
+            cameraLight.tick();
+            cameraLight.updateLightTexture(partialTick);
+            lightTick = tick;
+        }
+    }
+
     /** Called only after the monitor renderer has established that its front faces this view. */
     @Nullable
-    public static RenderType getRenderType(MonitorBlockEntity monitor, MonitorWall.Wall wall) {
+    public static RenderType getRenderType(MonitorBlockEntity monitor, MonitorWall.Wall wall,
+                                           double monitorDistanceSquared) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!wall.fullyLoaded()) return null;
         GlobalPos source = wall.camera(monitor.getLevel());
@@ -71,8 +102,14 @@ public final class ClientCameraFeeds {
         }
         UUID cameraId = wall.cameraId(monitor.getLevel());
         SourceKey sourceKey = new SourceKey(source.pos().immutable(), cameraId);
-        if (!isRenderingCamera()) ClientCameraViewing.request(monitor.getMonitorId(), cameraId);
-        if (resolveSource(sourceKey) == null) return null;
+        boolean withinSubscriptionRange = monitorDistanceSquared
+            <= (double) CameraViewing.MONITOR_RANGE * CameraViewing.MONITOR_RANGE;
+        ClientCameraSources.CameraPose cameraPose = resolveSource(sourceKey);
+        boolean localSource = LOCAL_SOURCES.contains(sourceKey);
+        if (!isRenderingCamera() && withinSubscriptionRange)
+            ClientCameraViewing.request(monitor.getMonitorId(), cameraId, monitorDistanceSquared,
+                cameraPose, localSource);
+        if (cameraPose == null || cameraPose.range() == 0) return null;
         FeedKey key = new FeedKey(sourceKey, pixelSize(wall.width(), wall.height()),
             pixelSize(wall.height(), wall.width()));
         if (!isRenderingCamera()) {
@@ -82,15 +119,23 @@ public final class ClientCameraFeeds {
         return feed != null && feed.ready && !feed.failed ? feed.screenType : null;
     }
 
+    /** A stopped, known camera renders black; missing or unbound cameras retain the unavailable tint. */
+    public static boolean isStopped(MonitorBlockEntity monitor, MonitorWall.Wall wall) {
+        GlobalPos source = wall.camera(monitor.getLevel());
+        if (source == null || level == null || !source.dimension().equals(level.dimension())) return false;
+        ClientCameraSources.CameraPose pose = resolveSource(new SourceKey(source.pos().immutable(),
+            wall.cameraId(monitor.getLevel())));
+        return pose != null && pose.range() == 0;
+    }
+
     @Nullable
     private static ClientCameraSources.CameraPose resolveSource(SourceKey source) {
         if (!SOURCE_POSES.containsKey(source)) {
-            if (source.cameraId() != null && ClientCameraViewing.unavailable(source.cameraId())) {
-                SOURCE_POSES.put(source, null);
-                return null;
-            }
             ClientCameraSources.CameraPose pose = ClientCameraSources.resolve(level, source.camera(), source.cameraId(), partialTick);
-            if (pose == null && source.cameraId() != null) pose = ClientCameraViewing.pose(source.cameraId(), partialTick);
+            if (pose != null) LOCAL_SOURCES.add(source);
+            if (pose == null && source.cameraId() != null
+                && !ClientCameraViewing.unavailable(source.cameraId()))
+                pose = ClientCameraViewing.pose(source.cameraId(), partialTick);
             SOURCE_POSES.put(source, pose);
         }
         return SOURCE_POSES.get(source);
@@ -113,9 +158,13 @@ public final class ClientCameraFeeds {
         }
         partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         SOURCE_POSES.clear();
+        LOCAL_SOURCES.clear();
 
         List<SourceKey> cameras = REQUESTED.stream().map(FeedKey::source).distinct()
-            .filter(source -> resolveSource(source) != null).limit(MAX_ACTIVE_CAMERAS).toList();
+            .filter(source -> {
+                ClientCameraSources.CameraPose pose = resolveSource(source);
+                return pose != null && pose.range() > 0;
+            }).limit(MAX_ACTIVE_CAMERAS).toList();
         List<FeedKey> active = new ArrayList<>();
         // Admit the same stable set as before (up to eight feeds), then divide the pixel
         // budget by requested area. Small, ordinary monitors get their full density first;
@@ -147,6 +196,7 @@ public final class ClientCameraFeeds {
         }
 
         long now = System.nanoTime();
+        int previousLight = RenderSystem.getShaderTexture(2);
         renderingCamera = true;
         minecraft.getProfiler().push("shining_stage_cameras");
         try {
@@ -168,7 +218,7 @@ public final class ClientCameraFeeds {
                         // final view is R^-1, including pitch and roll on moving structures.
                         Quaternionf inverse = new Quaternionf(orientation).conjugate();
                         Matrix4f modelView = new Matrix4f().rotation(new Quaternionf(inverse).mul(inverse));
-                        float distance = Math.min(4, minecraft.options.getEffectiveRenderDistance());
+                        int distance = CameraRange.clamp(cameraPose.range());
                         Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70),
                             (float) key.width() / key.height(), 0.05f, distance * 16 + 16);
                         Vector3d position = new Vector3d(cameraPose.position().x, cameraPose.position().y, cameraPose.position().z);
@@ -181,8 +231,10 @@ public final class ClientCameraFeeds {
                         RenderSystem.disableBlend();
                         RenderSystem.setShaderColor(1, 1, 1, 1);
                         minecraft.getProfiler().push("camera");
-                        try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture()) {
-                            VeilLevelPerspectiveRenderer.render(feed.back, modelView, projection, position,
+                        try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture();
+                             CameraPerspectiveContext.Scope ignoredCamera = CameraPerspectiveContext.open(distance)) {
+                            prepareCameraView(minecraft, cameraPose);
+                            VeilLevelPerspectiveRenderer.render(feed.back, observer, modelView, projection, position,
                                 orientation, distance, event.getPartialTick(), true);
                         } finally {
                             minecraft.getProfiler().pop();
@@ -210,6 +262,7 @@ public final class ClientCameraFeeds {
             }
         } finally {
             renderingCamera = false;
+            RenderSystem.setShaderTexture(2, previousLight);
             AdvancedFbo.unbind();
             minecraft.getProfiler().pop();
         }
@@ -222,9 +275,12 @@ public final class ClientCameraFeeds {
         FEEDS.clear();
         REQUESTED.clear();
         SOURCE_POSES.clear();
+        LOCAL_SOURCES.clear();
         ClientCameraSources.clearCache();
         ClientCameraViewing.reset();
         MonitorBindingOutliner.reset();
+        observer = null;
+        lightTick = Long.MIN_VALUE;
         level = null;
     }
 

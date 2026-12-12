@@ -18,7 +18,7 @@ import org.joml.Quaternionf;
 
 /** Renews visible-screen leases even before their remote camera chunk has arrived. */
 final class ClientCameraViewing {
-    private static final Map<UUID, UUID> VISIBLE = new LinkedHashMap<>();
+    private static final Map<UUID, VisibleMonitor> VISIBLE = new LinkedHashMap<>();
     private static final Map<UUID, RemotePose> POSES = new HashMap<>();
     private static List<UUID> lastRequest = List.of();
     private static ClientLevel level;
@@ -28,9 +28,21 @@ final class ClientCameraViewing {
 
     private ClientCameraViewing() {}
 
-    static void request(UUID monitorId, @Nullable UUID cameraId) {
-        if (monitorId != null && VISIBLE.size() < CameraViewing.MAX_CAMERAS)
-            VISIBLE.putIfAbsent(cameraId == null ? monitorId : cameraId, monitorId);
+    static void request(UUID monitorId, @Nullable UUID cameraId, double distanceSquared,
+                        @Nullable ClientCameraSources.CameraPose pose, boolean localSource) {
+        if (monitorId == null) return;
+        UUID key = cameraId == null ? monitorId : cameraId;
+        boolean active = pose != null && pose.range() > 0;
+        boolean stopped = pose != null && pose.range() == 0;
+        if (stopped && localSource) {
+            VISIBLE.remove(key);
+            return;
+        }
+        VisibleMonitor old = VISIBLE.get(key);
+        int priority = active ? 0 : stopped ? 2 : 1;
+        if (old == null || priority < old.priority()
+            || priority == old.priority() && distanceSquared < old.distanceSquared())
+            VISIBLE.put(key, new VisibleMonitor(monitorId, distanceSquared, priority));
     }
 
     static void tick() {
@@ -40,7 +52,10 @@ final class ClientCameraViewing {
             level = minecraft.level;
         }
         if (level == null || minecraft.player == null || ++ticks % 10 != 0) return;
-        List<UUID> request = List.copyOf(VISIBLE.values());
+        List<UUID> request = VISIBLE.values().stream()
+            .sorted(java.util.Comparator.comparingInt(VisibleMonitor::priority)
+                .thenComparingDouble(VisibleMonitor::distanceSquared))
+            .limit(CameraViewing.MAX_CAMERAS).map(VisibleMonitor::monitorId).toList();
         VISIBLE.clear();
         if (!request.isEmpty() || !lastRequest.isEmpty()) PacketDistributor.sendToServer(new CameraViewing.Request(request));
         lastRequest = request;
@@ -59,11 +74,12 @@ final class ClientCameraViewing {
         Map<UUID, RemotePose> updated = new HashMap<>();
         for (CameraViewing.Pose pose : snapshot.poses()) {
             RemotePose previous = POSES.get(pose.cameraId());
-            ClientCameraSources.CameraPose from = previous == null
-                ? new ClientCameraSources.CameraPose(pose.position(), pose.orientation())
+            ClientCameraSources.CameraPose to = new ClientCameraSources.CameraPose(
+                pose.position(), pose.orientation(), pose.range());
+            ClientCameraSources.CameraPose from = previous == null || previous.to().range() == 0 || pose.range() == 0
+                ? to
                 : previous.sample(current.getGameTime(), 0);
-            updated.put(pose.cameraId(), new RemotePose(from,
-                new ClientCameraSources.CameraPose(pose.position(), pose.orientation()), current.getGameTime()));
+            updated.put(pose.cameraId(), new RemotePose(from, to, current.getGameTime()));
         }
         POSES.clear();
         POSES.putAll(updated);
@@ -75,6 +91,8 @@ final class ClientCameraViewing {
         if (level != Minecraft.getInstance().level || level == null || pose == null
             || level.getGameTime() - pose.tick >= 40) return null;
         ClientCameraSources.CameraPose sampled = pose.sample(level.getGameTime(), partialTick);
+        // An off marker is control state, not a request to keep its physical camera chunk loaded.
+        if (sampled.range() == 0) return sampled;
         ChunkPos center = new ChunkPos(BlockPos.containing(sampled.position()));
         return level.getChunkSource().getChunk(center.x, center.z, ChunkStatus.FULL, false) != null ? sampled : null;
     }
@@ -98,10 +116,13 @@ final class ClientCameraViewing {
 
     private record RemotePose(ClientCameraSources.CameraPose from, ClientCameraSources.CameraPose to, long tick) {
         ClientCameraSources.CameraPose sample(long time, float partialTick) {
+            if (to.range() == 0) return to;
             double alpha = Math.clamp((time - tick + partialTick) / 5.0, 0, 1);
             Vec3 position = from.position().lerp(to.position(), alpha);
             Quaternionf orientation = new Quaternionf(from.orientation()).slerp(to.orientation(), (float) alpha);
-            return new ClientCameraSources.CameraPose(position, orientation);
+            return new ClientCameraSources.CameraPose(position, orientation, to.range());
         }
     }
+
+    private record VisibleMonitor(UUID monitorId, double distanceSquared, int priority) {}
 }

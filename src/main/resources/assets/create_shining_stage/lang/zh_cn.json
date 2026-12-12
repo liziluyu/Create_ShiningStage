@@ -2,6 +2,7 @@
   "block.create_shining_stage.camera": "摄像机",
   "block.create_shining_stage.monitor": "显示器",
   "block.create_shining_stage.camera.bound": "摄像机已绑定到全部所选显示器",
+  "block.create_shining_stage.camera.range": "录制距离（0关闭）",
   "block.create_shining_stage.spotlight": "聚光灯",
   "block.create_shining_stage.spotlight_block": "聚光灯方块",
   "block.create_shining_stage.fill_light": "补光灯",

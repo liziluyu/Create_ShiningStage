@@ -2,6 +2,7 @@
   "block.create_shining_stage.camera": "Camera",
   "block.create_shining_stage.monitor": "Monitor",
   "block.create_shining_stage.camera.bound": "Camera bound to all selected monitors",
+  "block.create_shining_stage.camera.range": "Recording Distance (0 = Off)",
   "block.create_shining_stage.spotlight": "Spotlight",
   "block.create_shining_stage.spotlight_block": "Enclosed Spotlight",
   "block.create_shining_stage.fill_light": "Fill Light",

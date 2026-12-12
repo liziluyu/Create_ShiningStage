@@ -12,6 +12,9 @@
     "SableCameraTrackingMixin"
   ],
   "client": [
+    "CameraGameRendererMixin",
+    "CameraLevelRendererMixin",
+    "CameraLightTextureMixin",
     "ClientBlockLightEngineMixin",
     "ClientLightEngineMixin",
     "ClientSpotlightBlockEntityMixin",

@@ -27,13 +27,22 @@ public final class IrisCameraRenderState {
     public static Scope open() {
         com.mojang.blaze3d.systems.RenderSystem.assertOnRenderThread();
         if (!initialized) return Scope.NOOP;
+        float darknessLightFactor = IrisPipelineHolder.darknessLightFactor();
         DEPTH.set(DEPTH.get() + 1);
-        return new Scope(true);
+        return new Scope(true, darknessLightFactor);
     }
 
     private static final class IrisPipelineHolder {
         private static final net.irisshaders.iris.pipeline.VanillaRenderingPipeline PIPELINE =
             new net.irisshaders.iris.pipeline.VanillaRenderingPipeline();
+
+        private static float darknessLightFactor() {
+            return net.irisshaders.iris.uniforms.CapturedRenderingState.INSTANCE.getDarknessLightFactor();
+        }
+
+        private static void darknessLightFactor(float value) {
+            net.irisshaders.iris.uniforms.CapturedRenderingState.INSTANCE.setDarknessLightFactor(value);
+        }
 
         private static void initialize() {
             // Trigger this holder only after the Iris presence check and on the render thread.
@@ -41,17 +50,20 @@ public final class IrisCameraRenderState {
     }
 
     public static final class Scope implements AutoCloseable {
-        private static final Scope NOOP = new Scope(false);
+        private static final Scope NOOP = new Scope(false, 0.0F);
         private boolean active;
+        private final float darknessLightFactor;
 
-        private Scope(boolean active) {
+        private Scope(boolean active, float darknessLightFactor) {
             this.active = active;
+            this.darknessLightFactor = darknessLightFactor;
         }
 
         @Override
         public void close() {
             if (!active) return;
             active = false;
+            IrisPipelineHolder.darknessLightFactor(darknessLightFactor);
             int depth = DEPTH.get() - 1;
             if (depth <= 0) DEPTH.remove();
             else DEPTH.set(depth);
