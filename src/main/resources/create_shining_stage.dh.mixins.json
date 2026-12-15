@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "camera.dh.DistantHorizonsCameraWrapperMixin",
+    "camera.dh.DistantHorizonsCameraFailureMixin",
     "camera.dh.DistantHorizonsFarClipMixin",
     "camera.dh.DistantHorizonsShortRangeMixin",
     "camera.dh.DistantHorizonsIdentityViewMatrixMixin",

@@ -29,7 +29,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
@@ -54,6 +53,8 @@ public final class ClientCameraFeeds {
     // Only the main view adds requests. Looking at a screen inside a camera image cannot start a
     // second camera, and a screen never calls renderLevel while the world's buffers are in flight.
     private static final Set<FeedKey> REQUESTED = new LinkedHashSet<>();
+    // Remember allocation failures independently of the released targets until the screen leaves view.
+    private static final Set<FeedKey> FAILED = new LinkedHashSet<>();
     private static final Map<FeedKey, Feed> FEEDS = new LinkedHashMap<>();
     private static final Map<CameraSourceKey, ClientCameraSources.CameraPose> SOURCE_POSES = new HashMap<>();
     private static final Set<CameraSourceKey> LOCAL_SOURCES = new LinkedHashSet<>();
@@ -61,6 +62,7 @@ public final class ClientCameraFeeds {
     private static float partialTick;
     @Nullable private static ClientLevel level;
     private static boolean renderingCamera;
+    private static boolean suspended;
     @Nullable private static Marker observer;
     // One 16x16 map for all feeds. Like the main lightmap, its dynamic texture is registered
     // with the client's TextureManager and lives across level changes and resource reloads.
@@ -100,7 +102,7 @@ public final class ClientCameraFeeds {
     public static RenderType getRenderType(MonitorBlockEntity monitor, MonitorWall.Wall wall,
                                            double monitorDistanceSquared) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!wall.fullyLoaded()) return null;
+        if (suspended || !wall.fullyLoaded()) return null;
         GlobalPos source = wall.camera(monitor.getLevel());
         if (level == null || level != minecraft.level
             || (monitor.getLevel() != level && !(monitor.getLevel() instanceof VirtualRenderWorld)) || source == null
@@ -109,19 +111,22 @@ public final class ClientCameraFeeds {
         }
         var cameraId = wall.cameraId(monitor.getLevel());
         CameraSourceKey sourceKey = new CameraSourceKey(source.pos().immutable(), cameraId);
-        ClientCameraSources.CameraPose cameraPose = resolveSource(sourceKey);
-        boolean localSource = LOCAL_SOURCES.contains(sourceKey);
-        if (!isRenderingCamera())
-            ClientCameraViewing.request(monitor.getMonitorId(), sourceKey, monitorDistanceSquared,
-                cameraPose, localSource);
-        if (cameraPose == null || cameraPose.range() == 0) return null;
         FeedKey key = new FeedKey(sourceKey, pixelSize(wall.width(), wall.height()),
             pixelSize(wall.height(), wall.width()));
-        if (!isRenderingCamera()) {
-            REQUESTED.add(key);
+        boolean mainView = !isRenderingCamera();
+        if (FAILED.contains(key)) {
+            // Track visibility even after the remote pose expires, without renewing its lease.
+            if (mainView) REQUESTED.add(key);
+            return null;
         }
+        ClientCameraSources.CameraPose cameraPose = resolveSource(sourceKey);
+        if (mainView)
+            ClientCameraViewing.request(monitor.getMonitorId(), sourceKey, monitorDistanceSquared,
+                cameraPose, LOCAL_SOURCES.contains(sourceKey));
+        if (cameraPose == null || cameraPose.range() == 0) return null;
+        if (mainView) REQUESTED.add(key);
         Feed feed = FEEDS.get(key);
-        return feed != null && feed.ready && !feed.failed ? feed.screenType : null;
+        return feed != null && feed.ready ? feed.screenType : null;
     }
 
     /** A stopped, known camera renders black; missing or unbound cameras retain the unavailable tint. */
@@ -161,10 +166,25 @@ public final class ClientCameraFeeds {
             reset();
             return;
         }
+        if (suspended) return;
+        try {
+            renderRequested(minecraft, event);
+        } catch (RuntimeException failure) {
+            // A failed world pass or restore can leave shared state unsafe for the next camera.
+            // Keep possibly wrapped targets alive until the normal world/resource reset.
+            suspended = true;
+            LOGGER.error("Stage camera rendering suspended until world or resource reload", failure);
+            ClientCameraViewing.reset();
+        }
+    }
+
+    private static void renderRequested(Minecraft minecraft, RenderFrameEvent.Pre event) {
         partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         SOURCE_POSES.clear();
         LOCAL_SOURCES.clear();
 
+        FAILED.retainAll(REQUESTED);
+        REQUESTED.removeAll(FAILED);
         List<CameraSourceKey> cameras = ClientCameraViewing.selectSources();
         FOG_HISTORY.keySet().retainAll(cameras);
         ClientCameraTerrain.retainSources(cameras);
@@ -179,6 +199,9 @@ public final class ClientCameraFeeds {
             .limit(MAX_FEEDS).toList();
         active.addAll(candidates);
         REQUESTED.clear();
+
+        // The main view must rebuild first. Keep the last published images across the skipped frame.
+        if (!active.isEmpty() && !SodiumCameraRenderState.isTerrainReady(minecraft)) return;
 
         int maxTexture = Math.max(1, org.lwjgl.opengl.GL11C.glGetInteger(org.lwjgl.opengl.GL11C.GL_MAX_TEXTURE_SIZE));
         Map<FeedKey, AllocationSize> allocations = allocateSizes(active, maxTexture);
@@ -205,90 +228,103 @@ public final class ClientCameraFeeds {
         for (FeedKey key : active) FEEDS.computeIfAbsent(key, k -> new Feed(k, allocations.get(k)));
         active.removeIf(key -> {
             Feed feed = FEEDS.get(key);
-            return feed.failed || feed.ready && now - feed.lastRender < FRAME_INTERVAL_NS;
+            return feed.ready && now - feed.lastRender < FRAME_INTERVAL_NS;
         });
         if (active.isEmpty()) return;
         active.sort(Comparator.comparing((FeedKey key) -> FEEDS.get(key).ready)
             .thenComparingLong(key -> FEEDS.get(key).lastRender));
         int budget = CameraClientConfig.CAPTURES_PER_FRAME.get();
+        List<Feed> completed = new ArrayList<>();
         int previousLight = RenderSystem.getShaderTexture(2);
-        renderingCamera = true;
         minecraft.getProfiler().push("shining_stage_cameras");
-        try {
-            try (IrisCameraRenderState.Scope ignoredIris = IrisCameraRenderState.open()) {
-                for (FeedKey key : active) {
-                    BlockPos pos = key.source().camera();
-                    if (budget == 0) break;
-                    ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
-                    if (cameraPose == null || cameraPose.range() == 0) continue;
-                    budget--;
-                    Feed feed = FEEDS.get(key);
-                    try {
-                        feed.allocate();
-                        Quaternionf orientation = cameraPose.orientation();
-                        // Veil 4.3.2 appends the camera's orientation to modelView. Compensate so the
-                        // final view is R^-1, including pitch and roll on moving structures.
-                        Quaternionf inverse = new Quaternionf(orientation).conjugate();
-                        Matrix4f modelView = new Matrix4f().rotation(new Quaternionf(inverse).mul(inverse));
-                        int distance = CameraRange.clamp(cameraPose.range());
-                        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70),
-                            (float) key.width() / key.height(), 0.05f, distance * 16 + 16);
-                        Vector3d position = new Vector3d(cameraPose.position().x, cameraPose.position().y, cameraPose.position().z);
-
-                        // Frame.Pre follows the preceding frame's GUI. Establish world draw state
-                        // before the perspective renderer clears and fills its color/depth targets.
-                        RenderSystem.enableDepthTest();
-                        RenderSystem.depthMask(true);
-                        RenderSystem.enableCull();
-                        RenderSystem.disableBlend();
-                        RenderSystem.setShaderColor(1, 1, 1, 1);
-                        minecraft.getProfiler().push("camera");
-                        try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture();
-                             CameraPerspectiveContext.Scope ignoredCamera = CameraPerspectiveContext.open(distance, key.source(), cameraPose.position())) {
-                            prepareCameraView(minecraft, cameraPose);
-                            CameraFogHistory mainFog = CameraFogHistory.capture();
-                            try {
-                                FOG_HISTORY.getOrDefault(key.source(), CameraFogHistory.EMPTY).restore();
-                                VeilLevelPerspectiveRenderer.render(feed.back, observer, modelView, projection, position,
-                                    orientation, distance, event.getPartialTick(), true);
-                                FOG_HISTORY.put(key.source(), CameraFogHistory.capture());
-                            } finally {
-                                mainFog.restore();
-                                // Veil reuses a static camera. Release only our own detached observer.
-                                var camera = CameraPerspectiveContext.currentCamera();
-                                if (camera != null && camera != minecraft.gameRenderer.getMainCamera()
-                                    && camera.getEntity() == observer) camera.reset();
-                            }
-                        } finally {
-                            minecraft.getProfiler().pop();
-                        }
-                        feed.lastRender = now;
-                        feed.pending = true;
-                    } catch (RuntimeException exception) {
-                        // Stop retrying this feed every frame. Leaving/re-entering the view or a resource
-                        // reload creates a new target and permits a retry.
-                        feed.failed = true;
-                        feed.free();
-                        LOGGER.error("Unable to render stage camera at {}", pos, exception);
+        renderingCamera = true;
+        try (Cleanup profiler = minecraft.getProfiler()::pop;
+             Cleanup target = AdvancedFbo::unbind;
+             Cleanup light = () -> RenderSystem.setShaderTexture(2, previousLight);
+             IrisCameraRenderState.Scope ignoredIris = IrisCameraRenderState.open()) {
+            for (FeedKey key : active) {
+                if (budget == 0) break;
+                ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
+                if (cameraPose == null || cameraPose.range() == 0) continue;
+                Feed feed = FEEDS.get(key);
+                try {
+                    feed.allocate();
+                } catch (RuntimeException failure) {
+                    // Only target allocation is local to one size. Cleanup failures abort the batch.
+                    LOGGER.error("Unable to allocate stage camera target for {}", key, failure);
+                    AdvancedFbo.unbind();
+                    feed.free();
+                    FAILED.add(key);
+                    if (allocations.keySet().stream().noneMatch(other ->
+                            other.source().equals(key.source()) && !FAILED.contains(other))) {
+                        ClientCameraViewing.stopRenewing(key.source());
                     }
+                    continue;
                 }
-            }
-            // Publish together: even cameras which see each other's monitors sample the old frame.
-            for (Feed feed : FEEDS.values()) {
-                if (feed.pending && !feed.failed) {
-                    AdvancedFbo previous = feed.front;
-                    feed.front = feed.back;
-                    feed.back = previous;
-                    feed.ready = true;
-                    feed.pending = false;
-                }
+                budget--;
+                capture(minecraft, event, feed, cameraPose);
+                completed.add(feed);
             }
         } finally {
             renderingCamera = false;
-            RenderSystem.setShaderTexture(2, previousLight);
-            AdvancedFbo.unbind();
-            minecraft.getProfiler().pop();
         }
+
+        // Publish only after every shared scope closed. An aborted batch cannot publish on a later frame.
+        for (Feed feed : completed) {
+            AdvancedFbo previous = feed.front;
+            feed.front = feed.back;
+            feed.back = previous;
+            feed.lastRender = now;
+            feed.ready = true;
+        }
+    }
+
+    private static void capture(Minecraft minecraft, RenderFrameEvent.Pre event, Feed feed,
+                                ClientCameraSources.CameraPose cameraPose) {
+        FeedKey key = feed.key;
+        Quaternionf orientation = cameraPose.orientation();
+        // Veil 4.3.2 appends the camera's orientation to modelView. Compensate so the
+        // final view is R^-1, including pitch and roll on moving structures.
+        Quaternionf inverse = new Quaternionf(orientation).conjugate();
+        Matrix4f modelView = new Matrix4f().rotation(new Quaternionf(inverse).mul(inverse));
+        int distance = CameraRange.clamp(cameraPose.range());
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70),
+            (float) key.width() / key.height(), 0.05f, distance * 16 + 16);
+        Vector3d position = new Vector3d(cameraPose.position().x, cameraPose.position().y, cameraPose.position().z);
+
+        // Frame.Pre follows the preceding frame's GUI. Establish world draw state
+        // before the perspective renderer clears and fills its color/depth targets.
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        minecraft.getProfiler().push("camera");
+        try (Cleanup profiler = minecraft.getProfiler()::pop;
+             SodiumCameraRenderState ignored = SodiumCameraRenderState.capture();
+             CameraPerspectiveContext.Scope ignoredCamera = CameraPerspectiveContext.open(distance, key.source(), cameraPose.position())) {
+            prepareCameraView(minecraft, cameraPose);
+            try (Cleanup resetObserver = ClientCameraFeeds::resetObserver;
+                 Cleanup fog = CameraFogHistory.capture()::restore) {
+                FOG_HISTORY.getOrDefault(key.source(), CameraFogHistory.EMPTY).restore();
+                VeilLevelPerspectiveRenderer.render(feed.back, observer, modelView, projection, position,
+                    orientation, distance, event.getPartialTick(), true);
+                FOG_HISTORY.put(key.source(), CameraFogHistory.capture());
+            }
+        }
+    }
+
+    private static void resetObserver() {
+        // Veil reuses a static camera. Release only our own detached observer.
+        var camera = CameraPerspectiveContext.currentCamera();
+        if (camera != null && camera != Minecraft.getInstance().gameRenderer.getMainCamera()
+            && camera.getEntity() == observer) camera.reset();
+    }
+
+    // Try-with-resources attempts every restore and preserves suppressed failures.
+    @FunctionalInterface
+    private interface Cleanup extends AutoCloseable {
+        @Override void close();
     }
 
     /** World changes/logout/resource reloads must not retain images or GL allocations. */
@@ -296,6 +332,8 @@ public final class ClientCameraFeeds {
         MonitorWall.clearRenderCache();
         FEEDS.values().forEach(Feed::free);
         FEEDS.clear();
+        FAILED.clear();
+        suspended = false;
         FOG_HISTORY.clear();
         ClientCameraTerrain.release();
         REQUESTED.clear();
@@ -372,22 +410,22 @@ public final class ClientCameraFeeds {
             () -> front == null ? 0 : front.getColorTextureAttachment(0).getId());
         private long lastRender;
         private boolean ready;
-        private boolean pending;
-        private boolean failed;
 
         private void allocate() {
             if (front == null) {
                 front = createTarget();
+                front.create();
             }
             if (back == null) {
                 back = createTarget();
+                back.create();
             }
         }
 
         private AdvancedFbo createTarget() {
             return AdvancedFbo.withSize(targetWidth, targetHeight)
                 .setFilter(false, false).addColorTextureBuffer()
-                .setDepthTextureBuffer().build(true);
+                .setDepthTextureBuffer().build(false);
         }
 
         private void resizeIfNeeded(AllocationSize size) {
@@ -396,12 +434,10 @@ public final class ClientCameraFeeds {
             targetWidth = size.width();
             targetHeight = size.height();
             lastRender = 0;
-            failed = false;
         }
 
         private void free() {
             ready = false;
-            pending = false;
             if (front != null) {
                 front.free();
                 front = null;

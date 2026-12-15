@@ -1,6 +1,7 @@
 package com.shiningstage.create_shining_stage.camera;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ public final class ClientCameraViewing {
         .thenComparing(VisibleMonitor::source, CameraSourceKey.ORDER)
         .thenComparing(VisibleMonitor::monitorId, Comparator.nullsLast(UUID::compareTo));
     private static final Map<CameraSourceKey, VisibleMonitor> VISIBLE = new HashMap<>();
-    private static List<UUID> subscriptions = List.of();
+    private static final Map<CameraSourceKey, UUID> SUBSCRIPTIONS = new LinkedHashMap<>();
     private static final Map<UUID, RemotePose> POSES = new HashMap<>();
     private static List<UUID> lastRequest = List.of();
     private static ClientLevel level;
@@ -51,10 +52,17 @@ public final class ClientCameraViewing {
         List<VisibleMonitor> selected = VISIBLE.values().stream().sorted(PRIORITY)
             .limit(CameraViewing.MAX_CAMERAS).toList();
         VISIBLE.clear();
-        subscriptions = selected.stream().map(VisibleMonitor::monitorId)
-            .filter(java.util.Objects::nonNull).toList();
+        SUBSCRIPTIONS.clear();
+        for (VisibleMonitor monitor : selected) {
+            if (monitor.monitorId() != null) SUBSCRIPTIONS.put(monitor.source(), monitor.monitorId());
+        }
         return selected.stream().filter(candidate -> candidate.priority() == 0)
             .map(VisibleMonitor::source).toList();
+    }
+
+    /** A renewal tick can run before the next main view selects a replacement source. */
+    static void stopRenewing(CameraSourceKey source) {
+        SUBSCRIPTIONS.remove(source);
     }
 
     public static void tick() {
@@ -64,7 +72,7 @@ public final class ClientCameraViewing {
             level = minecraft.level;
         }
         if (level == null || minecraft.player == null || ++ticks % 10 != 0) return;
-        List<UUID> request = subscriptions;
+        List<UUID> request = List.copyOf(SUBSCRIPTIONS.values());
         if (!request.isEmpty() || !lastRequest.isEmpty()) PacketDistributor.sendToServer(new CameraViewing.Request(request));
         lastRequest = request;
     }
@@ -115,7 +123,7 @@ public final class ClientCameraViewing {
             PacketDistributor.sendToServer(new CameraViewing.Request(List.of()));
         VISIBLE.clear();
         POSES.clear();
-        subscriptions = List.of();
+        SUBSCRIPTIONS.clear();
         lastRequest = List.of();
         level = null;
         ticks = 0;

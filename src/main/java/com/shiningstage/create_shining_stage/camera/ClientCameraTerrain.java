@@ -51,6 +51,15 @@ public final class ClientCameraTerrain {
         return cached.area();
     }
 
+    /** A renderer rebuild already released this grid while it was installed in LevelRenderer. */
+    public static synchronized void forgetReleasedArea(CameraSourceKey source, ViewArea area) {
+        TerrainArea cached = AREAS.get(source);
+        if (cached != null && cached.area() == area) {
+            AREAS.remove(source);
+            retire(area);
+        }
+    }
+
     /** Releases view areas whose source is no longer selected for remote viewing. */
     public static synchronized void retainSources(Collection<CameraSourceKey> sources) {
         if (AREAS.isEmpty()) return;

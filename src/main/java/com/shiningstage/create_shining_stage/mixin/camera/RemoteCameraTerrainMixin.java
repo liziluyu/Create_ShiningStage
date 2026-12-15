@@ -44,13 +44,22 @@ abstract class RemoteCameraTerrainMixin {
         }
 
         ViewArea playerArea = this.viewArea;
+        ViewArea cameraArea = ClientCameraTerrain.area(level, (LevelRenderer) (Object) this,
+            this.sectionRenderDispatcher, context.source(), BlockPos.containing(context.position()),
+            context.rangeChunks());
+        this.viewArea = cameraArea;
         try {
-            this.viewArea = ClientCameraTerrain.area(level, (LevelRenderer) (Object) this,
-                this.sectionRenderDispatcher, context.source(), BlockPos.containing(context.position()),
-                context.rangeChunks());
             original.call(deltaTracker, renderBlockOutline, camera, gameRenderer, lightTexture, pose, projection);
         } finally {
-            this.viewArea = playerArea;
+            if (this.viewArea == cameraArea) {
+                this.viewArea = playerArea;
+            } else {
+                // allChanged already released the installed grid and repointed the occlusion graph.
+                // The displaced player grid was invisible to it and is ours to release.
+                CameraPerspectiveContext.reportFailure("Vanilla terrain rebuilt during a camera pass");
+                ClientCameraTerrain.forgetReleasedArea(context.source(), cameraArea);
+                if (this.viewArea != playerArea) playerArea.releaseAllBuffers();
+            }
         }
     }
 

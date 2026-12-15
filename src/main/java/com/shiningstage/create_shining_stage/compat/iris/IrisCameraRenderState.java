@@ -72,10 +72,13 @@ public final class IrisCameraRenderState {
         public void close() {
             if (!active) return;
             active = false;
-            IrisPipelineHolder.darknessLightFactor(darknessLightFactor);
-            int depth = DEPTH.get() - 1;
-            if (depth <= 0) DEPTH.remove();
-            else DEPTH.set(depth);
+            try {
+                IrisPipelineHolder.darknessLightFactor(darknessLightFactor);
+            } finally {
+                int depth = DEPTH.get() - 1;
+                if (depth <= 0) DEPTH.remove();
+                else DEPTH.set(depth);
+            }
         }
     }
 }

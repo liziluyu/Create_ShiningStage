@@ -1,6 +1,7 @@
 package com.shiningstage.create_shining_stage.compat.sodium;
 
 import foundry.veil.api.compat.SodiumCompat;
+import net.minecraft.client.Minecraft;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -15,6 +16,25 @@ public final class SodiumCameraRenderState implements AutoCloseable {
     private static final String REGIONS_FIELD = "regions";
 
     private static volatile ReflectionAccess reflectionAccess;
+
+    /** Returns whether the main-view terrain renderer has finished adopting the current view distance. */
+    public static boolean isTerrainReady(Minecraft minecraft) {
+        int effectiveDistance = minecraft.options.getEffectiveRenderDistance();
+        if (!SodiumCompat.isLoaded()) {
+            return minecraft.levelRenderer.getLastViewDistance() == effectiveDistance;
+        }
+
+        // Sodium replaces vanilla setupRender and tracks its own rebuild distance.
+        try {
+            ReflectionAccess access = reflectionAccess();
+            Object renderer = access.instanceNullable.invoke(null);
+            if (renderer == null) return false;
+            Object manager = access.renderSectionManager.get(renderer);
+            return manager != null && access.renderDistance.getInt(renderer) == effectiveDistance;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Unable to check Sodium terrain readiness", exception);
+        }
+    }
 
     private final Object manager;
     private final Object originalTaskLists;
@@ -99,15 +119,24 @@ public final class SodiumCameraRenderState implements AutoCloseable {
 
     @Override
     public void close() {
-        if (this.closed || this.manager == null) {
-            this.closed = true;
-            return;
-        }
+        if (this.closed) return;
         this.closed = true;
+        if (this.manager == null) return;
+        ReflectionAccess access;
+        try {
+            access = reflectionAccess();
+            Object currentRenderer = access.instanceNullable.invoke(null);
+            Object currentManager = currentRenderer == null ? null : access.renderSectionManager.get(currentRenderer);
+            if (currentManager != this.manager) {
+                throw new IllegalStateException(
+                    "Sodium render section manager changed during camera rendering; refusing to restore stale state");
+            }
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Unable to verify Sodium manager before restoring camera state", exception);
+        }
 
         RuntimeException failure = null;
         try {
-            ReflectionAccess access = reflectionAccess();
             access.sectionCollector.set(this.manager, this.originalSectionCollector);
             access.lastSectionCollector.set(this.manager, this.originalLastSectionCollector);
             // Recompute only the next visible-section list; keep already-built meshes intact.
@@ -156,13 +185,14 @@ public final class SodiumCameraRenderState implements AutoCloseable {
                     Class<?> rendererClass = Class.forName(SODIUM_RENDERER);
                     Method instanceNullable = rendererClass.getMethod("instanceNullable");
                     Field renderSectionManager = declaredField(rendererClass, MANAGER_FIELD);
+                    Field renderDistance = declaredField(rendererClass, "renderDistance");
                     Class<?> managerClass = renderSectionManager.getType();
                     Field regions = declaredField(managerClass, REGIONS_FIELD);
                     Class<?> regionsClass = regions.getType();
                     Method getLoadedRegions = regionsClass.getMethod("getLoadedRegions");
                     Class<?> renderRegionClass = Class.forName(
                         "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion");
-                    access = new ReflectionAccess(instanceNullable, renderSectionManager,
+                    access = new ReflectionAccess(instanceNullable, renderSectionManager, renderDistance,
                         declaredField(managerClass, "sectionCollector"),
                         declaredField(managerClass, "lastSectionCollector"),
                         declaredField(managerClass, "needsGraphUpdate"), regions, getLoadedRegions,
@@ -182,7 +212,7 @@ public final class SodiumCameraRenderState implements AutoCloseable {
         return field;
     }
 
-    private record ReflectionAccess(Method instanceNullable, Field renderSectionManager,
+    private record ReflectionAccess(Method instanceNullable, Field renderSectionManager, Field renderDistance,
                                     Field sectionCollector, Field lastSectionCollector,
                                     Field needsGraphUpdate, Field regions, Method getLoadedRegions,
                                     Method clearAllCachedBatches) {
