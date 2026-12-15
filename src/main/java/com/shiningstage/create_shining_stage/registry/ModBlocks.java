@@ -99,7 +99,7 @@ public class ModBlocks {
 
     public static final Supplier<CameraBlock> CAMERA =
         BLOCKS.register("camera", () -> new CameraBlock(BlockBehaviour.Properties.of()
-            .strength(3.5f).sound(SoundType.METAL)));
+            .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
     public static final Supplier<BlockItem> CAMERA_ITEM =
         ITEMS.register("camera", () -> new CameraBlockItem(CAMERA.get(), new Item.Properties()));
 

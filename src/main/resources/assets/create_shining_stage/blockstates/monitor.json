@@ -13,7 +13,7 @@
       "y": 0
     },
     "facing=north,horizontal=left,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_left",
       "y": 0
     },
     "facing=north,horizontal=center,vertical=top": {
@@ -29,7 +29,7 @@
       "y": 0
     },
     "facing=north,horizontal=center,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_mid",
       "y": 0
     },
     "facing=north,horizontal=right,vertical=top": {
@@ -45,19 +45,19 @@
       "y": 0
     },
     "facing=north,horizontal=right,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_right",
       "y": 0
     },
     "facing=north,horizontal=single,vertical=top": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_up",
       "y": 0
     },
     "facing=north,horizontal=single,vertical=middle": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_mid",
       "y": 0
     },
     "facing=north,horizontal=single,vertical=bottom": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_down",
       "y": 0
     },
     "facing=north,horizontal=single,vertical=single": {
@@ -77,7 +77,7 @@
       "y": 90
     },
     "facing=east,horizontal=left,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_left",
       "y": 90
     },
     "facing=east,horizontal=center,vertical=top": {
@@ -93,7 +93,7 @@
       "y": 90
     },
     "facing=east,horizontal=center,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_mid",
       "y": 90
     },
     "facing=east,horizontal=right,vertical=top": {
@@ -109,19 +109,19 @@
       "y": 90
     },
     "facing=east,horizontal=right,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_right",
       "y": 90
     },
     "facing=east,horizontal=single,vertical=top": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_up",
       "y": 90
     },
     "facing=east,horizontal=single,vertical=middle": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_mid",
       "y": 90
     },
     "facing=east,horizontal=single,vertical=bottom": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_down",
       "y": 90
     },
     "facing=east,horizontal=single,vertical=single": {
@@ -141,7 +141,7 @@
       "y": 180
     },
     "facing=south,horizontal=left,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_left",
       "y": 180
     },
     "facing=south,horizontal=center,vertical=top": {
@@ -157,7 +157,7 @@
       "y": 180
     },
     "facing=south,horizontal=center,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_mid",
       "y": 180
     },
     "facing=south,horizontal=right,vertical=top": {
@@ -173,19 +173,19 @@
       "y": 180
     },
     "facing=south,horizontal=right,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_right",
       "y": 180
     },
     "facing=south,horizontal=single,vertical=top": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_up",
       "y": 180
     },
     "facing=south,horizontal=single,vertical=middle": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_mid",
       "y": 180
     },
     "facing=south,horizontal=single,vertical=bottom": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_down",
       "y": 180
     },
     "facing=south,horizontal=single,vertical=single": {
@@ -205,7 +205,7 @@
       "y": 270
     },
     "facing=west,horizontal=left,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_left",
       "y": 270
     },
     "facing=west,horizontal=center,vertical=top": {
@@ -221,7 +221,7 @@
       "y": 270
     },
     "facing=west,horizontal=center,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_mid",
       "y": 270
     },
     "facing=west,horizontal=right,vertical=top": {
@@ -237,19 +237,19 @@
       "y": 270
     },
     "facing=west,horizontal=right,vertical=single": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_row_right",
       "y": 270
     },
     "facing=west,horizontal=single,vertical=top": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_up",
       "y": 270
     },
     "facing=west,horizontal=single,vertical=middle": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_mid",
       "y": 270
     },
     "facing=west,horizontal=single,vertical=bottom": {
-      "model": "create_shining_stage:block/screen/screen_single",
+      "model": "create_shining_stage:block/screen/screen_column_down",
       "y": 270
     },
     "facing=west,horizontal=single,vertical=single": {

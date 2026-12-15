@@ -346,13 +346,13 @@ public final class ClientCameraFeeds {
         level = null;
     }
 
-    /** UV density: the middle model spans four UV units (64 pixels); each outer border removes eight. */
+    /** A tiled wall loses eight pixels at each outside edge. Only screen_single uses a 56px square. */
     public static int pixelSize(int blocks, int otherAxisBlocks) {
-        return blocks == 1 || otherAxisBlocks == 1 ? blocks * 56 : blocks * PIXELS_PER_BLOCK - 16;
+        return blocks == 1 && otherAxisBlocks == 1 ? 56 : blocks * PIXELS_PER_BLOCK - 16;
     }
 
-    public static int pixelOffset(int tile, int width, int height) {
-        return width == 1 || height == 1 ? tile * 56 : tile == 0 ? 0 : tile * PIXELS_PER_BLOCK - 8;
+    public static int pixelOffset(int tile) {
+        return tile == 0 ? 0 : tile * PIXELS_PER_BLOCK - 8;
     }
 
     /**

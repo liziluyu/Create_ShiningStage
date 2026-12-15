@@ -10,6 +10,7 @@ import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
+import net.createmod.catnip.math.VoxelShaper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -22,17 +23,32 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Camera endpoint whose block entity preserves its identity through structure assembly. */
 public class CameraBlock extends HorizontalDirectionalBlock implements IBE<CameraBlockEntity>, IWrenchable {
     public static final MapCodec<CameraBlock> CODEC = simpleCodec(CameraBlock::new);
+
+    // The hood and carry handle use their outer bounds, including the shallow recesses.
+    private static final VoxelShaper SHAPES = VoxelShaper.forHorizontal(Shapes.or(
+        Block.box(3, 3, 6, 13, 13, 16),
+        Block.box(13, 5, 7, 15, 11, 15),
+        Block.box(4, 4, 2, 12, 12, 6),
+        Block.box(3.5, 3.5, 3, 12.5, 12.5, 5),
+        Block.box(2, 3, 0, 14, 13, 2),
+        Block.box(6, 13, 5, 10, 16, 15),
+        Block.box(4, 0, 5, 12, 1, 13),
+        Block.box(6, 1, 7, 10, 3, 11)), Direction.NORTH);
 
     public CameraBlock(Properties properties) {
         super(properties);
@@ -62,6 +78,11 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SHAPES.get(state.getValue(FACING));
     }
 
     @Override

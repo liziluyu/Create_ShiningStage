@@ -99,13 +99,17 @@ public final class MonitorWall {
             if (!state.is(ModBlocks.MONITOR.get())) continue;
             MonitorBlock.HorizontalPart horizontal = MonitorBlock.HorizontalPart.SINGLE;
             MonitorBlock.VerticalPart vertical = MonitorBlock.VerticalPart.SINGLE;
-            if (analysis.rectangle && analysis.width > 1 && analysis.height > 1) {
+            if (analysis.rectangle) {
                 int x = analysis.xOf(member) - analysis.minX;
                 int y = member.getY() - analysis.minY;
-                horizontal = x == 0 ? MonitorBlock.HorizontalPart.LEFT
-                    : x == analysis.width - 1 ? MonitorBlock.HorizontalPart.RIGHT : MonitorBlock.HorizontalPart.CENTER;
-                vertical = y == 0 ? MonitorBlock.VerticalPart.BOTTOM
-                    : y == analysis.height - 1 ? MonitorBlock.VerticalPart.TOP : MonitorBlock.VerticalPart.MIDDLE;
+                if (analysis.width > 1) {
+                    horizontal = x == 0 ? MonitorBlock.HorizontalPart.LEFT
+                        : x == analysis.width - 1 ? MonitorBlock.HorizontalPart.RIGHT : MonitorBlock.HorizontalPart.CENTER;
+                }
+                if (analysis.height > 1) {
+                    vertical = y == 0 ? MonitorBlock.VerticalPart.BOTTOM
+                        : y == analysis.height - 1 ? MonitorBlock.VerticalPart.TOP : MonitorBlock.VerticalPart.MIDDLE;
+                }
             }
             BlockState updated = state.setValue(MonitorBlock.HORIZONTAL, horizontal)
                 .setValue(MonitorBlock.VERTICAL, vertical);

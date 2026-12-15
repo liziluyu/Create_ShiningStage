@@ -50,10 +50,12 @@ public final class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEn
             wall.width(), wall.height(), wall.tileX(), wall.tileY());
         float width = ClientCameraFeeds.pixelSize(wall.width(), wall.height());
         float height = ClientCameraFeeds.pixelSize(wall.height(), wall.width());
-        float u0 = ClientCameraFeeds.pixelOffset(wall.tileX(), wall.width(), wall.height()) / width;
-        float v0 = ClientCameraFeeds.pixelOffset(wall.tileY(), wall.width(), wall.height()) / height;
-        float u1 = u0 + geometry.pixelWidth() / width;
-        float v1 = v0 + geometry.pixelHeight() / height;
+        int x = ClientCameraFeeds.pixelOffset(wall.tileX());
+        int y = ClientCameraFeeds.pixelOffset(wall.tileY());
+        float u0 = x / width;
+        float v0 = y / height;
+        float u1 = (x + geometry.pixelWidth()) / width;
+        float v1 = (y + geometry.pixelHeight()) / height;
 
         pose.pushPose();
         pose.translate(0.5, 0.5, 0.5);
