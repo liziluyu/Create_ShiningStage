@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import net.minecraft.core.BlockPos;
 import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import net.minecraft.server.level.ServerLevel;
@@ -74,8 +75,20 @@ public final class MonitorTopologyLifecycle {
             for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
                 if (blockEntity instanceof MonitorBlockEntity
                     && level.getBlockState(blockEntity.getBlockPos()).is(ModBlocks.MONITOR.get()))
-                    MonitorBlock.scheduleRefresh(level, blockEntity.getBlockPos());
+                    enqueue(level, blockEntity.getBlockPos());
             }
+        }
+        Set<BlockPos> positions;
+        synchronized (LEVELS) {
+            positions = new HashSet<>(pending.positions);
+            pending.positions.clear();
+        }
+        MonitorWall.refreshBatch(level, positions);
+    }
+
+    static void enqueue(ServerLevel level, BlockPos pos) {
+        synchronized (LEVELS) {
+            LEVELS.computeIfAbsent(level, ignored -> new Pending()).positions.add(pos.immutable());
         }
     }
 
@@ -93,5 +106,6 @@ public final class MonitorTopologyLifecycle {
     private static final class Pending {
         final Set<Long> retryLoads = new HashSet<>();
         final Set<Long> refreshLoaded = new HashSet<>();
+        final Set<BlockPos> positions = new HashSet<>();
     }
 }

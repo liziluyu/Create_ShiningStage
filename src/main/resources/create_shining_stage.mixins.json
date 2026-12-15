@@ -9,7 +9,11 @@
     "camera.CameraChunkMapMixin",
     "camera.ChunkMapTrackedEntityMixin",
     "camera.PlayerChunkSenderAccessor",
-    "camera.SableCameraTrackingMixin"
+    "camera.SableCameraTrackingMixin",
+    "camera.ContraptionUpdateTagsMixin",
+    "camera.ContraptionMonitorIndexMixin",
+    "camera.AbstractContraptionSetBlockMixin",
+    "camera.CameraCloneMixin"
   ],
   "client": [
     "camera.CameraGameRendererMixin",
@@ -22,7 +26,9 @@
     "spotlight.ContraptionMixin",
     "camera.ClientChunkCacheMixin",
     "camera.ClientChunkStorageMixin",
-    "camera.ClientLevelChunkRetentionMixin"
+    "camera.ClientLevelChunkRetentionMixin",
+    "camera.RemoteCameraTerrainMixin",
+    "camera.FogRendererAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

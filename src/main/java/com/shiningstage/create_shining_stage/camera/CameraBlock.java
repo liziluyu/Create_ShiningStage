@@ -19,12 +19,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Camera endpoint whose block entity preserves its identity through structure assembly. */
 public class CameraBlock extends HorizontalDirectionalBlock implements IBE<CameraBlockEntity>, IWrenchable {
@@ -63,38 +67,75 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        java.util.List<MonitorSelections.Selection> selections = MonitorSelections.get(stack);
-        if (selections.isEmpty()) return;
         if (level.isClientSide) return;
-        GlobalPos camera = GlobalPos.of(level.dimension(), pos);
-        CameraBlockEntity cameraEntity = getBlockEntity(level, pos);
-        UUID cameraId = cameraEntity.getCameraId();
-        java.util.List<MonitorBinding.Target> resolvedTargets = new java.util.ArrayList<>(selections.size());
+        List<MonitorSelections.Selection> selections = MonitorSelections.get(stack);
+        if (selections.isEmpty() || !(level.getBlockEntity(pos) instanceof CameraBlockEntity camera)) return;
+        // CommonHooks calls onPlace only after all placement listeners accepted the snapshots.
+        // Other placement paths have already called onPlace before setPlacedBy.
+        camera.deferBinding(new PendingBinding(placer, stack, selections));
+        if (!level.captureBlockSnapshots) camera.commitBinding();
+    }
+
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !level.restoringBlockSnapshots && !oldState.is(this)
+            && level.getBlockEntity(pos) instanceof CameraBlockEntity camera) camera.commitBinding();
+    }
+
+    /** A target can disappear during a placement event, before NeoForge commits the stack. */
+    public static void validatePlacement(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getPlacedBlock().getBlock() instanceof CameraBlock)
+            || !(event.getLevel() instanceof ServerLevel level)
+            || !(level.getBlockEntity(event.getPos()) instanceof CameraBlockEntity camera)) return;
+        PendingBinding pending = camera.pendingBinding();
+        if (pending != null && resolveTargets(level, pending.selections()) == null) {
+            event.setCanceled(true);
+            pending.failed();
+        }
+    }
+
+    @Nullable
+    static List<MonitorBinding.Target> resolveTargets(Level level, List<MonitorSelections.Selection> selections) {
+        List<MonitorBinding.Target> targets = new ArrayList<>(selections.size());
         for (MonitorSelections.Selection selection : selections) {
-            if (!selection.hint().dimension().equals(level.dimension())) {
-                if (placer instanceof Player player)
-                    player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bind_failed"), true);
+            if (!selection.hint().dimension().equals(level.dimension())) return null;
+            if (level.isClientSide) continue;
+            MonitorBinding.Target target = MonitorBinding.find(level, selection.monitorId());
+            if (target == null || (!target.isMounted()
+                && !MonitorWall.find(level, target.placed().getBlockPos()).fullyLoaded())) return null;
+            targets.add(target);
+        }
+        return targets;
+    }
+
+    record PendingBinding(@Nullable LivingEntity placer, ItemStack stack, List<MonitorSelections.Selection> selections) {
+        void failed() {
+            if (placer instanceof Player player)
+                player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bind_failed"), true);
+        }
+
+        void commit(CameraBlockEntity cameraEntity) {
+            Level level = cameraEntity.getLevel();
+            if (level == null) return;
+            List<MonitorBinding.Target> resolvedTargets = resolveTargets(level, selections);
+            if (resolvedTargets == null) {
+                failed();
                 return;
             }
-            MonitorBinding.Target resolved = MonitorBinding.find(level, selection.monitorId());
-            if (resolved == null || (!resolved.isMounted()
-                && !MonitorWall.find(level, resolved.placed().getBlockPos()).fullyLoaded())) {
-                if (placer instanceof Player player)
-                    player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bind_failed"), true);
-                return;
+            GlobalPos camera = GlobalPos.of(level.dimension(), cameraEntity.getBlockPos());
+            UUID cameraId = cameraEntity.getCameraId();
+            for (MonitorBinding.Target resolved : resolvedTargets) {
+                if (resolved.isMounted()) {
+                    MonitorBinding.bindMountedWall(resolved, camera, cameraId);
+                } else if (resolved.placed() != null) {
+                    for (BlockPos member : MonitorWall.find(level, resolved.placed().getBlockPos()).positions())
+                        if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor) monitor.setCamera(camera, cameraId);
+                }
             }
-            resolvedTargets.add(resolved);
+            if (MonitorSelections.get(stack).equals(selections)) MonitorSelections.clear(stack);
+            if (placer instanceof Player player)
+                player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bound"), true);
         }
-        for (MonitorBinding.Target resolved : resolvedTargets) {
-            if (resolved.isMounted()) {
-                MonitorBinding.bindMountedWall(resolved, camera, cameraId);
-            } else if (resolved.placed() != null) {
-                for (BlockPos member : MonitorWall.find(level, resolved.placed().getBlockPos()).positions())
-                    if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor) monitor.setCamera(camera, cameraId);
-            }
-        }
-        MonitorSelections.clear(stack);
-        if (placer instanceof Player player)
-            player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bound"), true);
     }
 }

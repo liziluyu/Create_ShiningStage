@@ -112,13 +112,12 @@ public class MonitorBlock extends HorizontalDirectionalBlock implements IBE<Moni
     }
 
     static void scheduleRefresh(Level level, BlockPos pos) {
-        if (level.hasChunkAt(pos) && level.getBlockState(pos).is(ModBlocks.MONITOR.get()))
-            level.scheduleTick(pos, ModBlocks.MONITOR.get(), 1);
+        if (level instanceof ServerLevel server) MonitorTopologyLifecycle.enqueue(server, pos);
     }
 
     @Override
     public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        MonitorWall.refresh(level, pos);
+        MonitorTopologyLifecycle.enqueue(level, pos);
     }
 
     @Override

@@ -2,9 +2,6 @@ package com.shiningstage.create_shining_stage.monitor;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.Collections;
-import java.util.Set;
-import java.util.WeakHashMap;
 
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
@@ -22,8 +19,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 public class MonitorBlockEntity extends SmartBlockEntity {
-    private static final Set<MonitorBlockEntity> CLIENT_MONITORS =
-        Collections.newSetFromMap(new WeakHashMap<>());
+    private boolean loaded;
     @Nullable
     private GlobalPos camera;
     @Nullable
@@ -37,12 +33,12 @@ public class MonitorBlockEntity extends SmartBlockEntity {
     public void onLoad() {
         super.onLoad();
         Level level = getLevel();
-        if (level != null && level.isClientSide) CLIENT_MONITORS.add(this);
+        loaded = true;
         if (level != null && !level.isClientSide) {
             ensureMonitorId();
-            MonitorBinding.register(this);
             MonitorBlock.scheduleRefresh(level, worldPosition);
         }
+        MonitorBinding.register(this);
     }
 
     @Override
@@ -53,7 +49,7 @@ public class MonitorBlockEntity extends SmartBlockEntity {
 
     @Override
     public void invalidate() {
-        if (level != null && level.isClientSide) CLIENT_MONITORS.remove(this);
+        loaded = false;
         MonitorBinding.unregister(this);
         super.invalidate();
     }
@@ -77,15 +73,6 @@ public class MonitorBlockEntity extends SmartBlockEntity {
 
     @Nullable
     UUID monitorIdForRegistry() { return monitorId; }
-
-    @Nullable
-    public static MonitorBlockEntity findClient(Level level, UUID id) {
-        for (MonitorBlockEntity monitor : CLIENT_MONITORS) {
-            if (!monitor.isRemoved() && monitor.level == level && id.equals(monitor.monitorId)
-                && level.hasChunkAt(monitor.getBlockPos()) && level.getBlockEntity(monitor.getBlockPos()) == monitor) return monitor;
-        }
-        return null;
-    }
 
     @Override
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
@@ -113,8 +100,9 @@ public class MonitorBlockEntity extends SmartBlockEntity {
 
     private void migrateCameraId() {
         if (cameraId != null || camera == null || level == null || level.isClientSide
-            || !camera.dimension().equals(level.dimension()) || !level.hasChunkAt(camera.pos())) return;
-        if (level.getBlockEntity(camera.pos()) instanceof CameraBlockEntity cameraEntity) {
+            || !camera.dimension().equals(level.dimension())) return;
+        var chunk = level.getChunkSource().getChunkNow(camera.pos().getX() >> 4, camera.pos().getZ() >> 4);
+        if (chunk != null && chunk.getBlockEntity(camera.pos()) instanceof CameraBlockEntity cameraEntity) {
             UUID id = cameraEntity.getCameraId();
             if (id != null) setCamera(camera, id);
         }
@@ -138,6 +126,11 @@ public class MonitorBlockEntity extends SmartBlockEntity {
             ? GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.get("Camera")).result().orElse(null)
             : null;
         cameraId = tag.hasUUID("CameraId") ? tag.getUUID("CameraId") : null;
-        monitorId = tag.hasUUID("MonitorId") ? tag.getUUID("MonitorId") : null;
+        UUID syncedId = tag.hasUUID("MonitorId") ? tag.getUUID("MonitorId") : null;
+        if (!java.util.Objects.equals(monitorId, syncedId)) {
+            if (loaded) MonitorBinding.unregister(this);
+            monitorId = syncedId;
+            if (loaded) MonitorBinding.register(this);
+        }
     }
 }

@@ -18,7 +18,7 @@ public final class MonitorMovingInteractionBehaviour extends MovingInteractionBe
     @Override
     public boolean handlePlayerInteraction(Player player, InteractionHand activeHand, BlockPos localPos,
                                            AbstractContraptionEntity entity) {
-        if (activeHand == InteractionHand.OFF_HAND || !player.getItemInHand(activeHand).is(ModBlocks.CAMERA_ITEM.get()))
+        if (!player.getItemInHand(activeHand).is(ModBlocks.CAMERA_ITEM.get()))
             return false;
         if (player.level().isClientSide) return true;
         var info = entity.getContraption().getBlocks().get(localPos);
@@ -29,8 +29,7 @@ public final class MonitorMovingInteractionBehaviour extends MovingInteractionBe
         tag = MonitorBinding.withMonitorId(tag, id, localPos, info.state());
         var updated = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(
             localPos, info.state(), tag);
-        entity.setBlock(localPos, updated);
-        MonitorBinding.syncVirtualBlock(entity, localPos, tag);
+        MonitorBinding.updateMountedBlock(entity, updated);
 
         BlockPos worldPos = BlockPos.containing(entity.toGlobalVector(Vec3.atCenterOf(localPos), 1));
         var cameraStack = player.getItemInHand(activeHand);

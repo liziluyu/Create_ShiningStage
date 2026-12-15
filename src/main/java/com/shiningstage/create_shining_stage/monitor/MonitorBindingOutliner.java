@@ -1,5 +1,7 @@
 package com.shiningstage.create_shining_stage.monitor;
 
+import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+
 import java.util.Set;
 import java.util.HashSet;
 import java.util.UUID;
@@ -22,9 +24,7 @@ import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -66,13 +66,27 @@ public final class MonitorBindingOutliner {
         for (MonitorSelections.Selection selection : MonitorSelections.get(held)) {
             if (!selection.hint().dimension().equals(level.dimension())) continue;
             UUID id = selection.monitorId();
-            MonitorBlockEntity placed = MonitorBlockEntity.findClient(level, id);
+            MonitorBlockEntity placed = MonitorBinding.findPlaced(level, id);
             if (placed != null && !placed.isRemoved()) {
                 MonitorWall.Wall wall = MonitorWall.findForRender(level, placed.getBlockPos());
                 AABB bounds = null;
                 for (BlockPos pos : wall.positions()) {
+                    if (!level.hasChunkAt(pos)) {
+                        bounds = null;
+                        break;
+                    }
                     BlockState state = level.getBlockState(pos);
-                    AABB part = state.getShape(level, pos, CollisionContext.empty()).bounds().move(pos);
+                    if (!state.is(ModBlocks.MONITOR.get())
+                        || state.getValue(MonitorBlock.FACING) != wall.facing()) {
+                        bounds = null;
+                        break;
+                    }
+                    var shape = state.getShape(level, pos, CollisionContext.empty());
+                    if (shape.isEmpty()) {
+                        bounds = null;
+                        break;
+                    }
+                    AABB part = shape.bounds().move(pos);
                     bounds = bounds == null ? part : bounds.minmax(part);
                 }
                 if (bounds != null) show(id, new PanelOutline(bounds,
@@ -83,8 +97,18 @@ public final class MonitorBindingOutliner {
             if (mounted != null) {
                 AABB bounds = null;
                 for (BlockPos pos : mounted.positions) {
-                    BlockState state = mounted.contraption.getBlocks().get(pos).state();
-                    AABB part = state.getShape(level, pos, CollisionContext.empty()).bounds().move(pos);
+                    var info = mounted.contraption.getBlocks().get(pos);
+                    if (info == null || !info.state().is(ModBlocks.MONITOR.get())) {
+                        bounds = null;
+                        break;
+                    }
+                    BlockState state = info.state();
+                    var shape = state.getShape(level, pos, CollisionContext.empty());
+                    if (shape.isEmpty()) {
+                        bounds = null;
+                        break;
+                    }
+                    AABB part = shape.bounds().move(pos);
                     bounds = bounds == null ? part : bounds.minmax(part);
                 }
                 if (bounds != null) show(id, new PanelOutline(bounds, (point, partialTick) -> {
@@ -109,25 +133,10 @@ public final class MonitorBindingOutliner {
     }
 
     private static MountedWall findMounted(ClientLevel level, UUID wanted) {
-        for (Entity entity : level.entitiesForRendering()) {
-            if (!(entity instanceof AbstractContraptionEntity mounted) || !mounted.isAlive()) continue;
-            Contraption contraption = mounted.getContraption();
-            if (contraption == null) continue;
-            BlockPos origin = null;
-            for (var entry : contraption.getBlocks().entrySet()) {
-                CompoundTag nbt = entry.getValue().nbt();
-                if (entry.getValue().state().is(ModBlocks.MONITOR.get()) && nbt != null
-                    && nbt.hasUUID("MonitorId") && wanted.equals(nbt.getUUID("MonitorId"))) {
-                    origin = entry.getKey();
-                    break;
-                }
-            }
-            if (origin == null) continue;
-            Set<BlockPos> wall = MonitorBinding.mountedWallMembers(new MonitorBinding.Target(
-                null, mounted, origin, contraption.getBlocks().get(origin)));
-            return new MountedWall(mounted, contraption, wall);
-        }
-        return null;
+        var indexed = ContraptionEndpointIndex.monitor(level, wanted);
+        if (indexed == null) return null;
+        var target = new MonitorBinding.Target(null, indexed.entity(), indexed.localPos(), indexed.info());
+        return new MountedWall(indexed.entity(), indexed.entity().getContraption(), MonitorBinding.mountedWallMembers(target));
     }
 
     private record MountedWall(AbstractContraptionEntity entity, Contraption contraption, Set<BlockPos> positions) {}

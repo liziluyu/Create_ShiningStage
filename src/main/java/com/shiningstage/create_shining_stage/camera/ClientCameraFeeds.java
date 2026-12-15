@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashMap;
-import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Comparator;
 
@@ -45,7 +44,6 @@ import org.slf4j.Logger;
 /** Client-owned camera images. Servers only store monitor bindings, never images or render targets. */
 public final class ClientCameraFeeds {
     public static final int PIXELS_PER_BLOCK = 64;
-    public static final int MAX_ACTIVE_CAMERAS = 2;
     public static final int FRAMES_PER_SECOND = 20;
     // Two color/depth targets per feed: 8M pixels reserve about 128 MiB in total.
     private static final long MAX_TARGET_PIXELS = 8L * 1024 * 1024;
@@ -57,8 +55,9 @@ public final class ClientCameraFeeds {
     // second camera, and a screen never calls renderLevel while the world's buffers are in flight.
     private static final Set<FeedKey> REQUESTED = new LinkedHashSet<>();
     private static final Map<FeedKey, Feed> FEEDS = new LinkedHashMap<>();
-    private static final Map<SourceKey, ClientCameraSources.CameraPose> SOURCE_POSES = new HashMap<>();
-    private static final Set<SourceKey> LOCAL_SOURCES = new LinkedHashSet<>();
+    private static final Map<CameraSourceKey, ClientCameraSources.CameraPose> SOURCE_POSES = new HashMap<>();
+    private static final Set<CameraSourceKey> LOCAL_SOURCES = new LinkedHashSet<>();
+    private static final Map<CameraSourceKey, CameraFogHistory> FOG_HISTORY = new HashMap<>();
     private static float partialTick;
     @Nullable private static ClientLevel level;
     private static boolean renderingCamera;
@@ -108,14 +107,12 @@ public final class ClientCameraFeeds {
             || !source.dimension().equals(level.dimension())) {
             return null;
         }
-        UUID cameraId = wall.cameraId(monitor.getLevel());
-        SourceKey sourceKey = new SourceKey(source.pos().immutable(), cameraId);
-        boolean withinSubscriptionRange = monitorDistanceSquared
-            <= (double) CameraViewing.MONITOR_RANGE * CameraViewing.MONITOR_RANGE;
+        var cameraId = wall.cameraId(monitor.getLevel());
+        CameraSourceKey sourceKey = new CameraSourceKey(source.pos().immutable(), cameraId);
         ClientCameraSources.CameraPose cameraPose = resolveSource(sourceKey);
         boolean localSource = LOCAL_SOURCES.contains(sourceKey);
-        if (!isRenderingCamera() && withinSubscriptionRange)
-            ClientCameraViewing.request(monitor.getMonitorId(), cameraId, monitorDistanceSquared,
+        if (!isRenderingCamera())
+            ClientCameraViewing.request(monitor.getMonitorId(), sourceKey, monitorDistanceSquared,
                 cameraPose, localSource);
         if (cameraPose == null || cameraPose.range() == 0) return null;
         FeedKey key = new FeedKey(sourceKey, pixelSize(wall.width(), wall.height()),
@@ -131,13 +128,13 @@ public final class ClientCameraFeeds {
     public static boolean isStopped(MonitorBlockEntity monitor, MonitorWall.Wall wall) {
         GlobalPos source = wall.camera(monitor.getLevel());
         if (source == null || level == null || !source.dimension().equals(level.dimension())) return false;
-        ClientCameraSources.CameraPose pose = resolveSource(new SourceKey(source.pos().immutable(),
+        ClientCameraSources.CameraPose pose = resolveSource(new CameraSourceKey(source.pos().immutable(),
             wall.cameraId(monitor.getLevel())));
         return pose != null && pose.range() == 0;
     }
 
     @Nullable
-    private static ClientCameraSources.CameraPose resolveSource(SourceKey source) {
+    private static ClientCameraSources.CameraPose resolveSource(CameraSourceKey source) {
         if (!SOURCE_POSES.containsKey(source)) {
             ClientCameraSources.CameraPose pose = ClientCameraSources.resolve(level, source.camera(), source.cameraId(), partialTick);
             if (pose != null) LOCAL_SOURCES.add(source);
@@ -168,11 +165,9 @@ public final class ClientCameraFeeds {
         SOURCE_POSES.clear();
         LOCAL_SOURCES.clear();
 
-        List<SourceKey> cameras = REQUESTED.stream().map(FeedKey::source).distinct()
-            .filter(source -> {
-                ClientCameraSources.CameraPose pose = resolveSource(source);
-                return pose != null && pose.range() > 0;
-            }).limit(MAX_ACTIVE_CAMERAS).toList();
+        List<CameraSourceKey> cameras = ClientCameraViewing.selectSources();
+        FOG_HISTORY.keySet().retainAll(cameras);
+        ClientCameraTerrain.retainSources(cameras);
         List<FeedKey> active = new ArrayList<>();
         // Admit the same stable set as before (up to eight feeds), then divide the pixel
         // budget by requested area. Small, ordinary monitors get their full density first;
@@ -194,9 +189,10 @@ public final class ClientCameraFeeds {
             if (size == null) {
                 entry.getValue().free();
                 iterator.remove();
-            } else if (entry.getValue().resizeIfNeeded(size)) {
+            } else {
                 // Free every changed target before any replacement is allocated below, so
                 // resizing never temporarily exceeds the global framebuffer budget.
+                entry.getValue().resizeIfNeeded(size);
             }
         }
         if (active.isEmpty() || minecraft.isPaused()) {
@@ -204,6 +200,17 @@ public final class ClientCameraFeeds {
         }
 
         long now = System.nanoTime();
+        // Allocate a scheduling slot to every admitted size before limiting GPU work.
+        // Otherwise already allocated feeds can permanently crowd out a new size.
+        for (FeedKey key : active) FEEDS.computeIfAbsent(key, k -> new Feed(k, allocations.get(k)));
+        active.removeIf(key -> {
+            Feed feed = FEEDS.get(key);
+            return feed.failed || feed.ready && now - feed.lastRender < FRAME_INTERVAL_NS;
+        });
+        if (active.isEmpty()) return;
+        active.sort(Comparator.comparing((FeedKey key) -> FEEDS.get(key).ready)
+            .thenComparingLong(key -> FEEDS.get(key).lastRender));
+        int budget = CameraClientConfig.CAPTURES_PER_FRAME.get();
         int previousLight = RenderSystem.getShaderTexture(2);
         renderingCamera = true;
         minecraft.getProfiler().push("shining_stage_cameras");
@@ -211,16 +218,13 @@ public final class ClientCameraFeeds {
             try (IrisCameraRenderState.Scope ignoredIris = IrisCameraRenderState.open()) {
                 for (FeedKey key : active) {
                     BlockPos pos = key.source().camera();
-                    AllocationSize size = allocations.get(key);
-                    if (size == null) continue;
-                    Feed feed = FEEDS.computeIfAbsent(key, ignored -> new Feed(key, size));
-                    if (feed.failed || now - feed.lastRender < FRAME_INTERVAL_NS) {
-                        continue;
-                    }
+                    if (budget == 0) break;
+                    ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
+                    if (cameraPose == null || cameraPose.range() == 0) continue;
+                    budget--;
+                    Feed feed = FEEDS.get(key);
                     try {
                         feed.allocate();
-                        ClientCameraSources.CameraPose cameraPose = resolveSource(key.source());
-                        if (cameraPose == null) continue;
                         Quaternionf orientation = cameraPose.orientation();
                         // Veil 4.3.2 appends the camera's orientation to modelView. Compensate so the
                         // final view is R^-1, including pitch and roll on moving structures.
@@ -240,10 +244,21 @@ public final class ClientCameraFeeds {
                         RenderSystem.setShaderColor(1, 1, 1, 1);
                         minecraft.getProfiler().push("camera");
                         try (SodiumCameraRenderState ignored = SodiumCameraRenderState.capture();
-                             CameraPerspectiveContext.Scope ignoredCamera = CameraPerspectiveContext.open(distance)) {
+                             CameraPerspectiveContext.Scope ignoredCamera = CameraPerspectiveContext.open(distance, key.source(), cameraPose.position())) {
                             prepareCameraView(minecraft, cameraPose);
-                            VeilLevelPerspectiveRenderer.render(feed.back, observer, modelView, projection, position,
-                                orientation, distance, event.getPartialTick(), true);
+                            CameraFogHistory mainFog = CameraFogHistory.capture();
+                            try {
+                                FOG_HISTORY.getOrDefault(key.source(), CameraFogHistory.EMPTY).restore();
+                                VeilLevelPerspectiveRenderer.render(feed.back, observer, modelView, projection, position,
+                                    orientation, distance, event.getPartialTick(), true);
+                                FOG_HISTORY.put(key.source(), CameraFogHistory.capture());
+                            } finally {
+                                mainFog.restore();
+                                // Veil reuses a static camera. Release only our own detached observer.
+                                var camera = CameraPerspectiveContext.currentCamera();
+                                if (camera != null && camera != minecraft.gameRenderer.getMainCamera()
+                                    && camera.getEntity() == observer) camera.reset();
+                            }
                         } finally {
                             minecraft.getProfiler().pop();
                         }
@@ -281,10 +296,11 @@ public final class ClientCameraFeeds {
         MonitorWall.clearRenderCache();
         FEEDS.values().forEach(Feed::free);
         FEEDS.clear();
+        FOG_HISTORY.clear();
+        ClientCameraTerrain.release();
         REQUESTED.clear();
         SOURCE_POSES.clear();
         LOCAL_SOURCES.clear();
-        ClientCameraSources.clearCache();
         ClientCameraViewing.reset();
         MonitorBindingOutliner.reset();
         observer = null;
@@ -336,10 +352,7 @@ public final class ClientCameraFeeds {
     private record AllocationSize(int width, int height) {
     }
 
-    private record SourceKey(BlockPos camera, @Nullable UUID cameraId) {
-    }
-
-    private record FeedKey(SourceKey source, int width, int height) {
+    private record FeedKey(CameraSourceKey source, int width, int height) {
     }
 
     private static final class Feed {
@@ -377,14 +390,13 @@ public final class ClientCameraFeeds {
                 .setDepthTextureBuffer().build(true);
         }
 
-        private boolean resizeIfNeeded(AllocationSize size) {
-            if (targetWidth == size.width() && targetHeight == size.height()) return false;
+        private void resizeIfNeeded(AllocationSize size) {
+            if (targetWidth == size.width() && targetHeight == size.height()) return;
             free();
             targetWidth = size.width();
             targetHeight = size.height();
             lastRender = 0;
             failed = false;
-            return true;
         }
 
         private void free() {

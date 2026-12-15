@@ -32,6 +32,23 @@ public class CameraBlockEntity extends SmartBlockEntity {
     @Nullable
     private UUID cameraId;
     private ScrollValueBehaviour range;
+    @Nullable private CameraBlock.PendingBinding pendingBinding;
+
+    // Transient, owned by the newly placed block only. Snapshot rollback discards it with the BE.
+    void deferBinding(CameraBlock.PendingBinding binding) {
+        pendingBinding = binding;
+    }
+
+    @Nullable
+    CameraBlock.PendingBinding pendingBinding() {
+        return pendingBinding;
+    }
+
+    void commitBinding() {
+        CameraBlock.PendingBinding binding = pendingBinding;
+        pendingBinding = null;
+        if (binding != null) binding.commit(this);
+    }
 
     public CameraBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntityTypes.CAMERA.get(), pos, state);
@@ -101,8 +118,10 @@ public class CameraBlockEntity extends SmartBlockEntity {
     @Nullable
     public static CameraBlockEntity find(Level level, UUID id) {
         for (CameraBlockEntity camera : level.isClientSide ? CLIENT_CAMERAS : SERVER_CAMERAS) {
-            if (!camera.isRemoved() && camera.level == level && id.equals(camera.cameraId)
-                && level.hasChunkAt(camera.getBlockPos()) && level.getBlockEntity(camera.getBlockPos()) == camera) return camera;
+            if (camera.isRemoved() || camera.level != level || !id.equals(camera.cameraId)) continue;
+            BlockPos pos = camera.getBlockPos();
+            var loaded = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            if (loaded != null && loaded.getBlockEntity(pos) == camera) return camera;
         }
         return null;
     }

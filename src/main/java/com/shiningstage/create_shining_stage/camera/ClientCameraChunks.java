@@ -1,9 +1,9 @@
 package com.shiningstage.create_shining_stage.camera;
 
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.Set;
+import com.shiningstage.create_shining_stage.compat.sodium.SodiumRemoteChunkCompat;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -14,9 +14,9 @@ import org.jetbrains.annotations.Nullable;
 
 /** Retains camera-view chunks alongside the player's vanilla chunk cache. */
 public final class ClientCameraChunks {
-    private static final Set<Long> DESIRED = new HashSet<>();
-    private static final Map<Long, LevelChunk> REMOTE = new HashMap<>();
-    @Nullable private static ClientLevel owner;
+    private static volatile Set<Long> desired = Set.of();
+    private static final Map<Long, LevelChunk> REMOTE = new ConcurrentHashMap<>();
+    @Nullable private static volatile ClientLevel owner;
 
     private ClientCameraChunks() {}
 
@@ -31,25 +31,26 @@ public final class ClientCameraChunks {
         for (long key : Set.copyOf(REMOTE.keySet())) {
             if (!next.contains(key)) release(key, REMOTE.get(key));
         }
-        DESIRED.clear();
-        DESIRED.addAll(next);
+        desired = next;
     }
 
     public static boolean contains(int x, int z) {
-        return DESIRED.contains(ChunkPos.asLong(x, z));
+        return desired.contains(ChunkPos.asLong(x, z));
     }
 
     @Nullable
     public static LevelChunk get(ClientLevel level, int x, int z) {
-        bind(level);
-        return REMOTE.get(ChunkPos.asLong(x, z));
+        // Compilation workers may read an old level. Never change ownership from a lookup.
+        if (level != owner) return null;
+        LevelChunk chunk = REMOTE.get(ChunkPos.asLong(x, z));
+        return chunk != null && chunk.getLevel() == level ? chunk : null;
     }
 
     /** Retain a chunk as the native ring drops or overwrites it. */
     public static void retain(LevelChunk chunk) {
         if (chunk.getLevel() != owner) return;
         long key = chunk.getPos().toLong();
-        if (!DESIRED.contains(key)) return;
+        if (!desired.contains(key)) return;
         LevelChunk previous = REMOTE.get(key);
         if (previous != null && previous != chunk) previous.clearAllBlockEntities();
         REMOTE.put(key, chunk);
@@ -59,6 +60,7 @@ public final class ClientCameraChunks {
     public static void put(ClientLevel level, LevelChunk chunk) {
         bind(level);
         REMOTE.put(chunk.getPos().toLong(), chunk);
+        SodiumRemoteChunkCompat.blocksReceived(level, chunk.getPos());
     }
 
     /** A desired chunk has moved back into the native player ring; discard any stale retained copy. */
@@ -70,6 +72,7 @@ public final class ClientCameraChunks {
             REMOTE.remove(key);
         } else if (retained != null) {
             REMOTE.remove(key);
+            // The native replacement is also registered by Sodium's regular packet callback.
             // Do not run a coordinate-wide unload after the new native chunk has loaded: that would
             // clear its light and renderer state. This is only a detached duplicate object now.
             retained.clearAllBlockEntities();
@@ -77,18 +80,18 @@ public final class ClientCameraChunks {
     }
 
     public static boolean shouldRetainOnUnload(LevelChunk chunk) {
-        return REMOTE.get(chunk.getPos().toLong()) == chunk && DESIRED.contains(chunk.getPos().toLong());
+        return REMOTE.get(chunk.getPos().toLong()) == chunk && desired.contains(chunk.getPos().toLong());
     }
 
     public static void clear() {
         releaseAll();
-        DESIRED.clear();
+        desired = Set.of();
         owner = null;
     }
 
     /** Preserve currently loaded desired chunks before the native ring is moved or resized. */
     public static void retainDesiredChunks(ClientLevel level) {
-        for (long key : DESIRED) {
+        for (long key : desired) {
             ChunkPos pos = new ChunkPos(key);
             LevelChunk chunk = level.getChunkSource().getChunk(pos.x, pos.z, ChunkStatus.FULL, false);
             if (chunk != null) retain(chunk);
@@ -112,9 +115,11 @@ public final class ClientCameraChunks {
         REMOTE.remove(key);
         if (owner == null || isNative(owner, chunk)) return;
         ClientLevel releasingLevel = owner;
+        SodiumRemoteChunkCompat.blocksReleased(releasingLevel, chunk.getPos());
         NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
         releasingLevel.unload(chunk);
         releasingLevel.queueLightUpdate(() -> {
+            if (releasingLevel.getChunkSource().getChunkNow(chunk.getPos().x, chunk.getPos().z) != null) return;
             var engine = releasingLevel.getChunkSource().getLightEngine();
             ChunkPos pos = chunk.getPos();
             engine.setLightEnabled(pos, false);

@@ -1,8 +1,6 @@
 package com.shiningstage.create_shining_stage.camera;
 
-import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
-import com.shiningstage.create_shining_stage.monitor.MonitorWall;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
@@ -26,16 +24,7 @@ public class CameraBlockItem extends BlockItem {
     @Override
     public InteractionResult place(BlockPlaceContext context) {
         List<MonitorSelections.Selection> selections = MonitorSelections.get(context.getItemInHand());
-        boolean valid = !selections.isEmpty();
-        for (MonitorSelections.Selection selection : selections) {
-            valid &= selection.hint().dimension().equals(context.getLevel().dimension());
-            if (valid && !context.getLevel().isClientSide) {
-                MonitorBinding.Target target = MonitorBinding.find(context.getLevel(), selection.monitorId());
-                valid = target != null && (target.isMounted() || MonitorWall.find(context.getLevel(),
-                    target.placed().getBlockPos()).fullyLoaded());
-            }
-        }
-        if (!valid) {
+        if (selections.isEmpty() || CameraBlock.resolveTargets(context.getLevel(), selections) == null) {
             if (context.getPlayer() != null)
                 context.getPlayer().displayClientMessage(Component.translatable(selections.isEmpty()
                         ? "block.create_shining_stage.camera.select_target"

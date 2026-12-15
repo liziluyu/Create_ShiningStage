@@ -1,5 +1,7 @@
 package com.shiningstage.create_shining_stage.monitor;
 
+import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -14,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import com.shiningstage.create_shining_stage.CreateShiningStage;
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.registry.ModBlocks;
+import com.shiningstage.create_shining_stage.camera.ContraptionUpdateTags;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
@@ -28,7 +31,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
@@ -47,10 +49,10 @@ public final class MonitorBinding {
     }
 
     static void register(MonitorBlockEntity monitor) {
-        if (monitor.getLevel() == null || monitor.getLevel().isClientSide || monitor.getMonitorId() == null) return;
+        if (monitor.getLevel() == null || monitor.monitorIdForRegistry() == null) return;
         synchronized (LOADED) {
             LOADED.computeIfAbsent(monitor.getLevel(), ignored -> new HashMap<>())
-                .put(monitor.getMonitorId(), new WeakReference<>(monitor));
+                .put(monitor.monitorIdForRegistry(), new WeakReference<>(monitor));
         }
     }
 
@@ -69,8 +71,12 @@ public final class MonitorBinding {
             WeakReference<MonitorBlockEntity> reference = LOADED.getOrDefault(level, Map.of()).get(id);
             MonitorBlockEntity monitor = reference == null ? null : reference.get();
             if (monitor != null && !monitor.isRemoved() && monitor.getLevel() == level
-                && id.equals(monitor.monitorIdForRegistry()) && level.hasChunkAt(monitor.getBlockPos())
-                && level.getBlockEntity(monitor.getBlockPos()) == monitor) return monitor;
+                && id.equals(monitor.monitorIdForRegistry())) {
+                BlockPos pos = monitor.getBlockPos();
+                var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+                if (chunk == null) return null;
+                if (chunk.getBlockEntity(pos) == monitor) return monitor;
+            }
             if (reference != null) {
                 Map<UUID, WeakReference<MonitorBlockEntity>> byId = LOADED.get(level);
                 if (byId != null && byId.get(id) == reference) byId.remove(id);
@@ -81,18 +87,8 @@ public final class MonitorBinding {
 
     @Nullable
     public static Mounted findMounted(ServerLevel level, UUID id) {
-        for (Entity entity : level.getAllEntities()) {
-            if (!(entity instanceof AbstractContraptionEntity mounted) || !mounted.isAlive()) continue;
-            Contraption contraption = mounted.getContraption();
-            if (contraption == null) continue;
-            for (Map.Entry<BlockPos, StructureBlockInfo> entry : contraption.getBlocks().entrySet()) {
-                StructureBlockInfo info = entry.getValue();
-                CompoundTag nbt = info.nbt();
-                if (info.state().is(ModBlocks.MONITOR.get()) && nbt != null && nbt.hasUUID("MonitorId")
-                    && id.equals(nbt.getUUID("MonitorId"))) return new Mounted(mounted, entry.getKey(), info);
-            }
-        }
-        return null;
+        var indexed = ContraptionEndpointIndex.monitor(level, id);
+        return indexed == null ? null : new Mounted(indexed.entity(), indexed.localPos(), indexed.info());
     }
 
     @Nullable
@@ -106,9 +102,27 @@ public final class MonitorBinding {
         return null;
     }
 
-    static void syncVirtualBlock(AbstractContraptionEntity entity, BlockPos localPos, CompoundTag nbt) {
+    private static final String[] SYNC_FIELDS = {"Camera", "CameraId", "MonitorId", "x", "y", "z", "id"};
+
+    /** Updates both the live structure and the update-tag copy used for later contraption spawns. */
+    static void updateMountedBlock(AbstractContraptionEntity entity, StructureBlockInfo updated) {
+        BlockPos pos = updated.pos();
+        Contraption contraption = entity.getContraption();
+        entity.setBlock(pos, updated);
+        Map<BlockPos, CompoundTag> updateTags = ((ContraptionUpdateTags) (Object) contraption)
+            .createShiningStage$getUpdateTags();
+        CompoundTag updateTag = updateTags.get(pos);
+        updateTag = updateTag == null ? new CompoundTag() : updateTag.copy();
+        CompoundTag blockTag = updated.nbt();
+        if (blockTag != null) {
+            for (String key : SYNC_FIELDS) {
+                if (blockTag.contains(key)) updateTag.put(key, blockTag.get(key).copy());
+                else updateTag.remove(key);
+            }
+        }
+        updateTags.put(pos.immutable(), updateTag);
         PacketDistributor.sendToPlayersTrackingEntity(entity,
-            new MonitorBlockDataPayload(entity.getId(), localPos, nbt.copy()));
+            new MonitorBlockDataPayload(entity.getId(), pos, updateTag.copy()));
     }
 
     private static void receiveVirtualBlock(MonitorBlockDataPayload payload, IPayloadContext context) {
@@ -143,8 +157,7 @@ public final class MonitorBinding {
                 member, info.state());
             bindTag(tag, camera, cameraId);
             StructureBlockInfo updated = new StructureBlockInfo(member, info.state(), tag);
-            target.entity().setBlock(member, updated);
-            syncVirtualBlock(target.entity(), member, tag);
+            updateMountedBlock(target.entity(), updated);
         }
     }
 
@@ -193,8 +206,7 @@ public final class MonitorBinding {
             tag = withMonitorId(tag, id, member, info.state());
             if (info.nbt() == null || !info.nbt().hasUUID("MonitorId")) {
                 StructureBlockInfo updated = new StructureBlockInfo(member, info.state(), tag);
-                target.entity().setBlock(member, updated);
-                syncVirtualBlock(target.entity(), member, tag);
+                updateMountedBlock(target.entity(), updated);
             }
             ids.add(id);
         }

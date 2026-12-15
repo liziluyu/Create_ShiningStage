@@ -12,7 +12,6 @@ import com.shiningstage.create_shining_stage.CreateShiningStage;
 import com.shiningstage.create_shining_stage.compat.sable.SableCompat;
 import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
-import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import io.netty.handler.codec.DecoderException;
@@ -46,6 +45,7 @@ public final class CameraViewing {
     public static final int MAX_CHUNKS = MAX_CAMERAS * (MAX_CHUNK_RADIUS * 2 + 1) * (MAX_CHUNK_RADIUS * 2 + 1);
     public static final int MONITOR_RANGE = 96;
     private static final Map<UUID, Watch> WATCHERS = new HashMap<>();
+    private static final Map<UUID, Long> REQUESTS = new HashMap<>();
 
     private CameraViewing() {}
 
@@ -53,20 +53,24 @@ public final class CameraViewing {
         var registrar = event.registrar("2");
         registrar.playToServer(Request.TYPE, Request.CODEC, (request, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
-            long tick = player.serverLevel().getGameTime();
+            if (player.getServer().getPlayerList().getPlayer(player.getUUID()) != player) return;
+            long tick = player.getServer().getTickCount();
             Watch old = WATCHERS.get(player.getUUID());
             if (request.monitors().isEmpty()) {
-                remove(player);
+                // A stop is immediate when it changes state and idempotent when repeated.
+                if ((old != null && old.player == player) || CameraChunkSubscriptions.hasSubscription(player)) remove(player);
                 return;
             }
             // At most one request per five ticks; the client normally renews every ten ticks.
-            if (old != null && old.level == player.serverLevel() && tick - old.lastReceived < 5) return;
+            Long lastRequest = REQUESTS.get(player.getUUID());
+            if (lastRequest != null && tick - lastRequest < 5) return;
+            REQUESTS.put(player.getUUID(), tick);
             if (old == null || old.player != player || old.level != player.serverLevel()) {
                 if (old != null) remove(old.player);
                 old = new Watch(player);
                 WATCHERS.put(player.getUUID(), old);
             }
-            old.monitors = List.copyOf(request.monitors());
+            old.monitors = List.copyOf(new LinkedHashSet<>(request.monitors()));
             old.lastReceived = tick;
         }));
         registrar.playToClient(Snapshot.TYPE, Snapshot.CODEC,
@@ -79,66 +83,78 @@ public final class CameraViewing {
         while (iterator.hasNext()) {
             Watch watch = iterator.next();
             ServerPlayer player = watch.player;
-            long tick = watch.level.getGameTime();
+            long serverTick = player.getServer().getTickCount();
             if (player.serverLevel() != watch.level || !player.isAlive()
                 || player.getServer().getPlayerList().getPlayer(player.getUUID()) != player
-                || tick - watch.lastReceived > 40) {
+                || serverTick - watch.lastReceived > 40) {
                 iterator.remove();
-                clear(player);
+                clear(player, true);
                 continue;
             }
-            if (tick % 5 != 0) continue;
-            List<Pose> poses = new ArrayList<>();
-            List<Pose> snapshotPoses = new ArrayList<>();
-            Set<UUID> cameras = new LinkedHashSet<>();
-            Set<Long> desired = new LinkedHashSet<>();
-            for (UUID monitorId : watch.monitors) {
-                MonitorBinding.Target monitor = MonitorBinding.find(watch.level, monitorId);
-                if (monitor == null || monitorPosition(watch.level, monitor).distanceToSqr(player.position()) > MONITOR_RANGE * MONITOR_RANGE) continue;
-                if (monitor.placed() != null && !MonitorWall.find(watch.level, monitor.placed().getBlockPos()).fullyLoaded()) continue;
-                net.minecraft.core.GlobalPos source;
-                UUID cameraId;
-                if (monitor.placed() != null) {
-                    source = monitor.placed().getCamera();
-                    cameraId = monitor.placed().getCameraId();
-                } else {
-                    var data = monitor.info().nbt();
-                    if (data == null || !data.hasUUID("CameraId") || !data.contains("Camera")) continue;
-                    source = net.minecraft.core.GlobalPos.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, data.get("Camera"))
-                        .result().orElse(null);
-                    cameraId = data.getUUID("CameraId");
-                }
-                if (source == null || cameraId == null || !source.dimension().equals(watch.level.dimension())
-                    || !cameras.add(cameraId)) continue;
-                Source key = new Source(watch.level, cameraId);
-                if (!sharedPoses.containsKey(key)) sharedPoses.put(key, cameraPose(watch.level, source.pos(), cameraId));
-                Pose pose = sharedPoses.get(key);
-                if (pose == null) continue;
-                snapshotPoses.add(pose);
-                if (!isStreamingRange(pose.range())) continue;
-                poses.add(pose);
-                ChunkPos center = new ChunkPos(BlockPos.containing(pose.position()));
-                int chunkRadius = chunkRadius(pose.range());
-                for (int x = center.x - chunkRadius; x <= center.x + chunkRadius; x++) {
-                    for (int z = center.z - chunkRadius; z <= center.z + chunkRadius; z++) {
-                        if (watch.level.getChunkSource().getChunkNow(x, z) != null) desired.add(ChunkPos.asLong(x, z));
+            if (serverTick % 5 == 0) {
+                List<Pose> poses = new ArrayList<>();
+                List<Pose> snapshotPoses = new ArrayList<>();
+                Set<UUID> cameras = new LinkedHashSet<>();
+                Set<Long> candidates = new LinkedHashSet<>();
+                for (UUID monitorId : watch.monitors) {
+                    MonitorBinding.Target monitor = MonitorBinding.find(watch.level, monitorId);
+                    if (monitor == null || monitorPosition(watch.level, monitor).distanceToSqr(player.position()) > MONITOR_RANGE * MONITOR_RANGE) continue;
+                    if (monitor.placed() != null && !MonitorWall.find(watch.level, monitor.placed().getBlockPos()).fullyLoaded()) continue;
+                    net.minecraft.core.GlobalPos source;
+                    UUID cameraId;
+                    if (monitor.placed() != null) {
+                        source = monitor.placed().getCamera();
+                        cameraId = monitor.placed().getCameraId();
+                    } else {
+                        var data = monitor.info().nbt();
+                        if (data == null || !data.hasUUID("CameraId") || !data.contains("Camera")) continue;
+                        source = net.minecraft.core.GlobalPos.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, data.get("Camera"))
+                            .result().orElse(null);
+                        cameraId = data.getUUID("CameraId");
+                    }
+                    if (source == null || cameraId == null || !source.dimension().equals(watch.level.dimension())
+                        || !cameras.add(cameraId)) continue;
+                    Source key = new Source(watch.level, cameraId);
+                    if (!sharedPoses.containsKey(key)) sharedPoses.put(key, cameraPose(watch.level, source.pos(), cameraId));
+                    Pose pose = sharedPoses.get(key);
+                    if (pose == null) continue;
+                    snapshotPoses.add(pose);
+                    if (!isStreamingRange(pose.range())) continue;
+                    poses.add(pose);
+                    ChunkPos center = new ChunkPos(BlockPos.containing(pose.position()));
+                    int chunkRadius = chunkRadius(pose.range());
+                    for (int x = center.x - chunkRadius; x <= center.x + chunkRadius; x++) {
+                        for (int z = center.z - chunkRadius; z <= center.z + chunkRadius; z++) {
+                            candidates.add(ChunkPos.asLong(x, z));
+                        }
                     }
                 }
+                watch.poses = List.copyOf(poses);
+                // Only vanilla-ready chunks enter the shared sender queue; readiness is retried every five ticks.
+                Set<Long> ready = CameraChunkSubscriptions.readyChunks(player, candidates);
+                boolean chunksChanged = !ready.equals(watch.desired);
+                PacketDistributor.sendToPlayer(player, new Snapshot(watch.level.dimension(), chunksChanged,
+                    chunksChanged ? ready : Set.of(), snapshotPoses));
+                if (chunksChanged) {
+                    CameraChunkSubscriptions.update(player, ready);
+                    watch.desired = ready;
+                    watch.sent = CameraChunkSubscriptions.sentChunks(player);
+                } else {
+                    CameraEntityTracking.updateProjections(player);
+                }
             }
-            boolean hadActivePoses = !watch.poses.isEmpty();
-            watch.poses = List.copyOf(poses);
-            boolean changed = !desired.equals(watch.desired);
-            PacketDistributor.sendToPlayer(player, new Snapshot(watch.level.dimension(), changed,
-                changed ? Set.copyOf(desired) : Set.of(), List.copyOf(snapshotPoses)));
-            // The retention announcement must precede vanilla chunk packets on the connection.
-            if (changed) CameraChunkSubscriptions.update(player, desired);
-            if (changed || hadActivePoses || !poses.isEmpty()) CameraEntityTracking.refresh(player);
-            watch.desired = Set.copyOf(desired);
+            if (watch.sent.size() < watch.desired.size() && CameraChunkSubscriptions.sentStateChanged(player, watch.sent)) {
+                watch.sent = CameraChunkSubscriptions.sentChunks(player);
+                CameraEntityTracking.packetsSent(player);
+            }
         }
     }
 
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) remove(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            remove(player);
+            REQUESTS.remove(player.getUUID());
+        }
     }
 
     public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
@@ -152,26 +168,29 @@ public final class CameraViewing {
     public static void onServerStopping(ServerStoppingEvent event) {
         for (Watch watch : WATCHERS.values()) CameraChunkSubscriptions.clearPlayer(watch.player);
         WATCHERS.clear();
+        REQUESTS.clear();
     }
 
     private static void remove(ServerPlayer player) {
         Watch watch = WATCHERS.get(player.getUUID());
-        if (watch != null && watch.player == player) WATCHERS.remove(player.getUUID());
-        clear(player);
+        boolean hadWatch = watch != null && watch.player == player;
+        if (hadWatch) WATCHERS.remove(player.getUUID());
+        clear(player, hadWatch);
     }
 
     public static boolean isNearRemoteView(ServerPlayer player, Vec3 position, double range) {
         Watch watch = WATCHERS.get(player.getUUID());
         if (watch == null || watch.player != player || watch.level != player.serverLevel()
-            || watch.level.getGameTime() - watch.lastReceived > 40) return false;
+            || player.getServer().getTickCount() - watch.lastReceived > 40) return false;
         for (Pose pose : watch.poses) if (pose.position().distanceToSqr(position) <= range * range) return true;
         return false;
     }
 
-    private static void clear(ServerPlayer player) {
+    private static void clear(ServerPlayer player, boolean hadWatch) {
+        boolean subscribed = CameraChunkSubscriptions.hasSubscription(player);
+        if (!hadWatch && !subscribed) return;
         PacketDistributor.sendToPlayer(player, new Snapshot(player.serverLevel().dimension(), true, Set.of(), List.of()));
         CameraChunkSubscriptions.clearPlayer(player);
-        CameraEntityTracking.refresh(player);
     }
 
     private static Vec3 monitorPosition(ServerLevel level, MonitorBinding.Target target) {
@@ -183,8 +202,11 @@ public final class CameraViewing {
     @Nullable
     private static Pose cameraPose(ServerLevel level, BlockPos hint, UUID id) {
         CameraBlockEntity camera = CameraBlockEntity.find(level, id);
-        if (camera == null && level.hasChunkAt(hint) && level.getBlockEntity(hint) instanceof CameraBlockEntity atHint
-            && id.equals(atHint.getCameraId())) camera = atHint;
+        if (camera == null) {
+            net.minecraft.world.level.chunk.LevelChunk loaded = level.getChunkSource().getChunkNow(hint.getX() >> 4, hint.getZ() >> 4);
+            if (loaded != null && loaded.getBlockEntity(hint) instanceof CameraBlockEntity atHint
+                && id.equals(atHint.getCameraId())) camera = atHint;
+        }
         if (camera != null) {
             int range = camera.getRange();
             if (!isStreamingRange(range)) return stoppedPose(id);
@@ -195,21 +217,17 @@ public final class CameraViewing {
                 SableCompat.toWorldPosition(level, pos, aperture.add(facing.getStepX(), 0, facing.getStepZ())),
                 SableCompat.toWorldPosition(level, pos, aperture.add(0, 1, 0)), range);
         }
-        for (var entity : level.getAllEntities()) {
-            if (!(entity instanceof AbstractContraptionEntity mounted) || !mounted.isAlive() || mounted.getContraption() == null) continue;
-            for (var info : mounted.getContraption().getBlocks().values()) {
-                if (!info.state().is(ModBlocks.CAMERA.get()) || info.nbt() == null || !info.nbt().hasUUID("CameraId")
-                    || !id.equals(info.nbt().getUUID("CameraId"))) continue;
-                int range = CameraBlockEntity.readRange(info.nbt());
-                if (!isStreamingRange(range)) return stoppedPose(id);
-                Direction facing = info.state().getValue(CameraBlock.FACING);
-                Vec3 aperture = Vec3.atCenterOf(info.pos()).add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.51));
-                return pose(id, mountedPoint(level, mounted, aperture),
-                    mountedPoint(level, mounted, aperture.add(facing.getStepX(), 0, facing.getStepZ())),
-                    mountedPoint(level, mounted, aperture.add(0, 1, 0)), range);
-            }
-        }
-        return null;
+        var endpoint = ContraptionEndpointIndex.camera(level, id);
+        if (endpoint == null) return null;
+        var mounted = endpoint.entity();
+        var info = endpoint.info();
+        int range = CameraBlockEntity.readRange(info.nbt());
+        if (!isStreamingRange(range)) return stoppedPose(id);
+        Direction facing = info.state().getValue(CameraBlock.FACING);
+        Vec3 aperture = Vec3.atCenterOf(info.pos()).add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.51));
+        return pose(id, mountedPoint(level, mounted, aperture),
+            mountedPoint(level, mounted, aperture.add(facing.getStepX(), 0, facing.getStepZ())),
+            mountedPoint(level, mounted, aperture.add(0, 1, 0)), range);
     }
 
     private static Vec3 mountedPoint(ServerLevel level, AbstractContraptionEntity entity, Vec3 local) {
@@ -260,7 +278,6 @@ public final class CameraViewing {
 
     public record Pose(UUID cameraId, Vec3 position, Quaternionf orientation, int range) {}
     private record Source(ServerLevel level, UUID cameraId) {}
-
     public record Snapshot(ResourceKey<Level> dimension, boolean updateChunks, Set<Long> chunks, List<Pose> poses) implements CustomPacketPayload {
         static final Type<Snapshot> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CreateShiningStage.MOD_ID, "camera_view_snapshot"));
         static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC = StreamCodec.of((buf, value) -> {
@@ -297,6 +314,7 @@ public final class CameraViewing {
         List<UUID> monitors = List.of();
         long lastReceived;
         Set<Long> desired = Set.of();
+        Set<Long> sent = Set.of();
         List<Pose> poses = List.of();
         Watch(ServerPlayer player) { this.player = player; this.level = player.serverLevel(); }
     }

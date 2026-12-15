@@ -1,5 +1,6 @@
 package com.shiningstage.create_shining_stage;
 
+import com.shiningstage.create_shining_stage.camera.CameraClientConfig;
 import com.shiningstage.create_shining_stage.camera.ClientCameraFeeds;
 import com.shiningstage.create_shining_stage.camera.ClientCameraViewing;
 import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineRenderer;
@@ -18,7 +19,9 @@ import com.shiningstage.create_shining_stage.spotlight.SpotlightRenderer;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -31,7 +34,8 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 
 @Mod(value = CreateShiningStage.MOD_ID, dist = Dist.CLIENT)
 public class CreateShiningStageClient {
-    public CreateShiningStageClient(IEventBus modEventBus) {
+    public CreateShiningStageClient(IEventBus modEventBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.CLIENT, CameraClientConfig.SPEC);
         modEventBus.addListener(IrisCameraRenderState::onClientSetup);
         modEventBus.addListener(this::registerRenderers);
         modEventBus.addListener(this::registerMenuScreens);

@@ -23,45 +23,42 @@ public final class CameraChunkSubscriptions {
 
     private CameraChunkSubscriptions() {}
 
-    /**
-     * Replaces this player's remote chunk set. Keys are packed ChunkPos values and must describe
-     * already-loaded chunks in the player's current dimension. Chunks absent from the loaded FULL
-     * set are ignored, so this method never requests loading or generation.
-     */
-    public static void update(ServerPlayer player, Set<Long> desired) {
-        if (player == null || player.isRemoved()) return;
+    /** Respect vanilla ticking and send dependencies without requesting any chunk tickets. */
+    static Set<Long> readyChunks(ServerPlayer player, Set<Long> candidates) {
+        var chunkMap = player.serverLevel().getChunkSource().chunkMap;
+        Set<Long> ready = new java.util.HashSet<>();
+        for (long key : candidates) {
+            if (chunkMap.getChunkToSend(key) != null) ready.add(key);
+        }
+        return Set.copyOf(ready);
+    }
+
+    /** The client must receive the new footprint before either initial packets or drops. */
+    static void update(ServerPlayer player, Set<Long> next) {
+        if (player.isRemoved()) return;
 
         Subscription oldSubscription = SUBSCRIPTIONS.get(player);
         if (oldSubscription != null && !oldSubscription.dimension().equals(player.serverLevel().dimension())) {
             clearPlayer(player);
             oldSubscription = null;
         }
-        Set<Long> previous = oldSubscription != null && oldSubscription.dimension().equals(player.serverLevel().dimension())
-                ? oldSubscription.chunks()
-                : Set.of();
-        Set<Long> next = new java.util.HashSet<>();
-
-        for (long key : desired) {
-            LevelChunk loaded = loadedFullChunk(player, key);
-            if (loaded != null) next.add(key);
-        }
-
-        for (long oldKey : previous) {
-            if (!next.contains(oldKey) && !isNativeTracked(player, oldKey)) {
-                player.connection.chunkSender.dropChunk(player, new ChunkPos(oldKey));
-            }
-        }
-
+        Set<Long> previous = oldSubscription == null ? Set.of() : oldSubscription.chunks();
         for (long key : next) {
             if (!previous.contains(key) && !isNativeTracked(player, key)
                     && !player.connection.chunkSender.isPending(key)) {
-                LevelChunk loaded = loadedFullChunk(player, key);
-                if (loaded != null) player.connection.chunkSender.markChunkPendingToSend(loaded);
+                LevelChunk ready = player.serverLevel().getChunkSource().chunkMap.getChunkToSend(key);
+                if (ready != null) player.connection.chunkSender.markChunkPendingToSend(ready);
             }
         }
 
         if (next.isEmpty()) SUBSCRIPTIONS.remove(player);
         else SUBSCRIPTIONS.put(player, new Subscription(player.serverLevel().dimension(), next));
+        CameraEntityTracking.changed(player, !previous.containsAll(next));
+        for (long oldKey : previous) {
+            if (!next.contains(oldKey) && !isNativeTracked(player, oldKey)) {
+                player.connection.chunkSender.dropChunk(player, new ChunkPos(oldKey));
+            }
+        }
     }
 
     /** True once a remote chunk's initial packet has left the pending sender queue. */
@@ -80,12 +77,27 @@ public final class CameraChunkSubscriptions {
                 && subscription.chunks().contains(ChunkPos.asLong(chunkX, chunkZ));
     }
 
-    /** Used by ChunkMap's vanilla sender when its TICKING-only lookup misses an already FULL chunk. */
-    public static boolean hasDesiredChunk(ServerLevel level, long key) {
-        for (Map.Entry<ServerPlayer, Subscription> entry : SUBSCRIPTIONS.entrySet()) {
-            if (entry.getKey().serverLevel() == level && entry.getValue().dimension().equals(level.dimension())
-                && entry.getValue().chunks().contains(key)) return true;
+    public static boolean hasSubscription(ServerPlayer player) {
+        Subscription subscription = SUBSCRIPTIONS.get(player);
+        return subscription != null && subscription.dimension().equals(player.serverLevel().dimension());
+    }
+
+    /** Chunks whose initial packet has left the sender's pending queue. */
+    public static Set<Long> sentChunks(ServerPlayer player) {
+        Subscription subscription = SUBSCRIPTIONS.get(player);
+        if (subscription == null || !subscription.dimension().equals(player.serverLevel().dimension())) return Set.of();
+        Set<Long> sent = new java.util.HashSet<>();
+        for (long key : subscription.chunks()) if (!player.connection.chunkSender.isPending(key)) sent.add(key);
+        return Set.copyOf(sent);
+    }
+
+    public static boolean sentStateChanged(ServerPlayer player, Set<Long> previous) {
+        Subscription subscription = SUBSCRIPTIONS.get(player);
+        if (subscription == null || !subscription.dimension().equals(player.serverLevel().dimension())) return !previous.isEmpty();
+        for (long key : subscription.chunks()) {
+            if (previous.contains(key) == player.connection.chunkSender.isPending(key)) return true;
         }
+        // Membership changes already replace the sent snapshot in CameraViewing.
         return false;
     }
 
@@ -109,6 +121,7 @@ public final class CameraChunkSubscriptions {
     public static void clearPlayer(ServerPlayer player) {
         Subscription removed = SUBSCRIPTIONS.remove(player);
         if (removed == null) return;
+        CameraEntityTracking.clear(player);
         for (long key : removed.chunks()) {
             if (isNativeTracked(player, key)) continue;
             if (removed.dimension().equals(player.serverLevel().dimension()) && player.isAlive())
@@ -120,11 +133,5 @@ public final class CameraChunkSubscriptions {
     private static boolean isNativeTracked(ServerPlayer player, long key) {
         ChunkPos pos = new ChunkPos(key);
         return player.getChunkTrackingView().contains(pos.x, pos.z);
-    }
-
-    /** Returns only a FULL chunk already present in the server's loaded map. */
-    static LevelChunk loadedFullChunk(ServerPlayer player, long key) {
-        ChunkPos pos = new ChunkPos(key);
-        return player.serverLevel().getChunkSource().getChunkNow(pos.x, pos.z);
     }
 }

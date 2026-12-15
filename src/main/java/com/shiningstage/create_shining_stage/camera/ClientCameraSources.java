@@ -1,9 +1,6 @@
 package com.shiningstage.create_shining_stage.camera;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 import com.shiningstage.create_shining_stage.compat.sable.SableCompat;
 import com.shiningstage.create_shining_stage.registry.ModBlocks;
@@ -23,8 +20,6 @@ import org.joml.Vector3f;
 
 /** Resolves loaded camera sources, including cameras captured by Create contraptions. */
 public final class ClientCameraSources {
-    private static final String CAMERA_ID_TAG = "CameraId";
-    private static final Map<Contraption, Map<UUID, BlockPos>> CAMERA_POSITIONS = new WeakHashMap<>();
 
     private ClientCameraSources() {
     }
@@ -42,28 +37,35 @@ public final class ClientCameraSources {
             if (pose != null) return pose;
         }
 
+        if (cameraId != null) {
+            var mounted = ContraptionEndpointIndex.camera(level, cameraId);
+            return mounted == null ? null : fromMounted(level, mounted.entity(), mounted.info(), partialTick);
+        }
+        // Legacy bindings only carry the original world position.
         for (var entity : level.entitiesForRendering()) {
-            if (!(entity instanceof AbstractContraptionEntity contraptionEntity) || entity.isRemoved()) continue;
-            Contraption contraption = contraptionEntity.getContraption();
-            if (contraption == null) continue;
-
-            BlockPos localPos = cameraId == null ? findByOriginalPos(contraption, originalPos)
-                : findById(contraption, cameraId);
-            if (localPos == null) continue;
-            var info = contraption.getBlocks().get(localPos);
-            if (info == null || !info.state().is(ModBlocks.CAMERA.get())) continue;
-
-            Direction facing = info.state().getValue(CameraBlock.FACING);
-            Vec3 localCenter = Vec3.atLowerCornerOf(localPos).add(0.5, 0.5, 0.5);
-            Vec3 aperture = localCenter.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.51));
-            Vec3 position = mountedPoint(level, contraptionEntity, aperture, partialTick);
-            Vec3 forward = mountedPoint(level, contraptionEntity,
-                aperture.add(facing.getStepX(), facing.getStepY(), facing.getStepZ()), partialTick).subtract(position);
-            Vec3 up = mountedPoint(level, contraptionEntity, aperture.add(0, 1, 0), partialTick).subtract(position);
-            int range = info.nbt() == null ? CameraRange.DEFAULT : CameraBlockEntity.readRange(info.nbt());
-            return pose(position, forward, up, range);
+            if (!(entity instanceof AbstractContraptionEntity mounted) || entity.isRemoved()) continue;
+            Contraption structure = mounted.getContraption();
+            if (structure == null || structure.anchor == null) continue;
+            var info = structure.getBlocks().get(originalPos.subtract(structure.anchor));
+            if (info != null && info.state().is(ModBlocks.CAMERA.get()))
+                return fromMounted(level, mounted, info, partialTick);
         }
         return null;
+    }
+
+    private static CameraPose fromMounted(ClientLevel level, AbstractContraptionEntity contraptionEntity,
+            net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo info,
+            float partialTick) {
+        BlockPos localPos = info.pos();
+        Direction facing = info.state().getValue(CameraBlock.FACING);
+        Vec3 localCenter = Vec3.atLowerCornerOf(localPos).add(0.5, 0.5, 0.5);
+        Vec3 aperture = localCenter.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.51));
+        Vec3 position = mountedPoint(level, contraptionEntity, aperture, partialTick);
+        Vec3 forward = mountedPoint(level, contraptionEntity,
+            aperture.add(facing.getStepX(), facing.getStepY(), facing.getStepZ()), partialTick).subtract(position);
+        Vec3 up = mountedPoint(level, contraptionEntity, aperture.add(0, 1, 0), partialTick).subtract(position);
+        int range = info.nbt() == null ? CameraRange.DEFAULT : CameraBlockEntity.readRange(info.nbt());
+        return pose(position, forward, up, range);
     }
 
     @Nullable
@@ -92,40 +94,6 @@ public final class ClientCameraSources {
         u = new Vector3f(right).cross(f).normalize();
         Matrix3f basis = new Matrix3f().setColumn(0, right).setColumn(1, u).setColumn(2, new Vector3f(f).negate());
         return new CameraPose(position, new Quaternionf().setFromUnnormalized(basis), range);
-    }
-
-    private static BlockPos findByOriginalPos(Contraption contraption, BlockPos originalPos) {
-        for (BlockPos localPos : contraption.getBlocks().keySet()) {
-            if (contraption.anchor.offset(localPos).equals(originalPos)) return localPos;
-        }
-        return null;
-    }
-
-    private static Map<UUID, BlockPos> cameraPositions(Contraption contraption) {
-        return CAMERA_POSITIONS.computeIfAbsent(contraption, current -> {
-            Map<UUID, BlockPos> cameras = new HashMap<>();
-            current.getBlocks().forEach((localPos, info) -> {
-                if (!info.state().is(ModBlocks.CAMERA.get()) || info.nbt() == null
-                    || !info.nbt().hasUUID(CAMERA_ID_TAG)) return;
-                cameras.put(info.nbt().getUUID(CAMERA_ID_TAG), localPos.immutable());
-            });
-            return cameras;
-        });
-    }
-
-    @Nullable
-    private static BlockPos findById(Contraption contraption, UUID id) {
-        BlockPos pos = cameraPositions(contraption).get(id);
-        var info = pos == null ? null : contraption.getBlocks().get(pos);
-        if (info != null && info.state().is(ModBlocks.CAMERA.get()) && info.nbt() != null
-            && info.nbt().hasUUID(CAMERA_ID_TAG) && id.equals(info.nbt().getUUID(CAMERA_ID_TAG))) return pos;
-        // Create may re-read the same Contraption instance or replace a captured block.
-        CAMERA_POSITIONS.remove(contraption);
-        return cameraPositions(contraption).get(id);
-    }
-
-    public static void clearCache() {
-        CAMERA_POSITIONS.clear();
     }
 
     public record CameraPose(Vec3 position, Quaternionf orientation, int range) {

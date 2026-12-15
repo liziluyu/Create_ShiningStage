@@ -2,6 +2,7 @@ package com.shiningstage.create_shining_stage.mixin.camera.dh;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.shiningstage.create_shining_stage.camera.CameraPerspectiveContext;
+import com.shiningstage.create_shining_stage.compat.distanthorizons.DhTemporalHooks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,6 +30,6 @@ public abstract class DistantHorizonsTemporalAaMixin {
         remap = false
     )
     private boolean createShiningStage$skipCameraTaa(boolean original) {
-        return CameraPerspectiveContext.current() == null && original;
+        return (CameraPerspectiveContext.current() == null || !DhTemporalHooks.ready()) && original;
     }
 }

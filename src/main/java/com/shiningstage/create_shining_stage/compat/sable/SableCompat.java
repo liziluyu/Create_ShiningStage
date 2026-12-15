@@ -26,7 +26,7 @@ public final class SableCompat {
         return LOADED ? SableIntegration.toRenderWorldPosition(level, owner, position, partialTick) : position;
     }
 
-    static boolean isInPlotGrid(Level level, BlockPos position) {
+    public static boolean isInPlotGrid(Level level, BlockPos position) {
         return LOADED && SableIntegration.isInPlotGrid(level, position);
     }
 

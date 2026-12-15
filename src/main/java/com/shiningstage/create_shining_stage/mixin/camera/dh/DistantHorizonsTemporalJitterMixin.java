@@ -3,6 +3,7 @@ package com.shiningstage.create_shining_stage.mixin.camera.dh;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.shiningstage.create_shining_stage.camera.CameraPerspectiveContext;
+import com.shiningstage.create_shining_stage.compat.distanthorizons.DhTemporalHooks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +23,7 @@ public abstract class DistantHorizonsTemporalJitterMixin {
     @WrapWithCondition(method = "fillUniformData(Lcom/seibel/distanthorizons/api/methods/events/sharedParameterObjects/DhApiRenderParam;)V",
         at = @At(value = "FIELD", target = FRAME_INDEX, opcode = Opcodes.PUTFIELD), require = 0, remap = false)
     private boolean createShiningStage$keepMainFrameIndex(@Coerce Object instance, int value) {
-        return CameraPerspectiveContext.current() == null;
+        return CameraPerspectiveContext.current() == null || !DhTemporalHooks.ready();
     }
 
     // The final read is the value uploaded as uFrameMod8. -1 disables DH's clip-space jitter shader branch.
@@ -30,6 +31,6 @@ public abstract class DistantHorizonsTemporalJitterMixin {
         at = @At(value = "FIELD", target = FRAME_INDEX, opcode = Opcodes.GETFIELD, ordinal = 2),
         require = 0, remap = false)
     private int createShiningStage$disableCameraJitter(int original) {
-        return CameraPerspectiveContext.current() == null ? original : -1;
+        return CameraPerspectiveContext.current() == null || !DhTemporalHooks.ready() ? original : -1;
     }
 }

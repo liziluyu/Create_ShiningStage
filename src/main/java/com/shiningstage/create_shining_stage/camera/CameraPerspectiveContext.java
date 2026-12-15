@@ -1,6 +1,7 @@
 package com.shiningstage.create_shining_stage.camera;
 
 import net.minecraft.client.Camera;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /** The active off-screen camera while a Veil perspective is rendering the world. */
@@ -10,16 +11,16 @@ public final class CameraPerspectiveContext {
     private CameraPerspectiveContext() {
     }
 
-    public static Scope open(int rangeChunks) {
+    public static Scope open(int rangeChunks, CameraSourceKey source, Vec3 position) {
         Snapshot previous = CURRENT.get();
-        CURRENT.set(new Snapshot(rangeChunks, null));
+        CURRENT.set(new Snapshot(rangeChunks, source, position, null));
         return new Scope(previous);
     }
 
     /** Attach the actual camera passed by LevelRenderer during the active Veil pass. */
     public static void attachCamera(Camera camera) {
         Snapshot current = CURRENT.get();
-        if (current != null) CURRENT.set(new Snapshot(current.rangeChunks(), camera));
+        if (current != null) CURRENT.set(new Snapshot(current.rangeChunks(), current.source(), current.position(), camera));
     }
 
     @Nullable
@@ -33,7 +34,7 @@ public final class CameraPerspectiveContext {
         return current == null ? null : current.camera();
     }
 
-    public record Snapshot(int rangeChunks, @Nullable Camera camera) {
+    public record Snapshot(int rangeChunks, CameraSourceKey source, Vec3 position, @Nullable Camera camera) {
     }
 
     public static final class Scope implements AutoCloseable {

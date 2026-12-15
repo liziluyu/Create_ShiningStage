@@ -77,9 +77,13 @@ public final class MonitorSelections {
         for (Selection existing : current)
             if (!selected || !wallIds.contains(existing.monitorId())) unique.put(existing.monitorId(), existing);
         if (!selected) unique.put(selection.monitorId(), selection);
-        stack.set(ModDataComponents.MONITOR_SELECTIONS.get(), List.copyOf(unique.values()));
-        stack.remove(ModDataComponents.BOUND_MONITOR.get());
-        stack.remove(ModDataComponents.BOUND_MONITOR_ID.get());
+        if (unique.isEmpty()) {
+            clear(stack);
+        } else {
+            stack.set(ModDataComponents.MONITOR_SELECTIONS.get(), List.copyOf(unique.values()));
+            stack.remove(ModDataComponents.BOUND_MONITOR.get());
+            stack.remove(ModDataComponents.BOUND_MONITOR_ID.get());
+        }
         return true;
     }
 

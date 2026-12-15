@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
+import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
 import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import net.minecraft.core.BlockPos;
@@ -73,7 +75,22 @@ public final class MonitorWall {
     /** Recomputes model selectors for the loaded component after placement or a neighbor change. */
     public static void refresh(Level level, BlockPos pos) {
         if (level.isClientSide) return;
-        Analysis analysis = analyze(level, pos);
+        refreshBatch(level, List.of(pos.immutable()));
+    }
+
+    /** Refresh each connected component once even when every member was queued by one batch load. */
+    public static void refreshBatch(Level level, Iterable<BlockPos> positions) {
+        if (level.isClientSide) return;
+        Set<BlockPos> visited = new HashSet<>();
+        for (BlockPos pos : positions) {
+            if (visited.contains(pos)) continue;
+            Analysis analysis = analyze(level, pos);
+            visited.addAll(analysis.members);
+            refreshAnalysis(level, pos, analysis);
+        }
+    }
+
+    private static void refreshAnalysis(Level level, BlockPos pos, Analysis analysis) {
         // A loaded fragment is not enough to safely rewrite whole-wall selectors or bindings.
         // Chunk lifecycle refreshes retry this once every edge chunk is available.
         if (!analysis.fullyLoaded) return;
@@ -94,36 +111,60 @@ public final class MonitorWall {
                 .setValue(MonitorBlock.VERTICAL, vertical);
             if (updated != state) level.setBlock(member, updated, 2);
         }
-        if (analysis.rectangle) {
-            Wall wall = analysis.wallFor(pos);
-            GlobalPos source = null;
-            UUID sourceId = null;
-            for (BlockPos member : wall.positions()) {
-                if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor && monitor.getCamera() != null) {
-                    source = monitor.getCamera();
-                    sourceId = monitor.getCameraId();
-                    break;
-                }
+        if (analysis.rectangle) mergeBindings(level, analysis.wallFor(pos));
+    }
+
+    private static void mergeBindings(Level level, Wall wall) {
+        List<BlockPos> members = wall.positions();
+        Set<Binding> inspected = new HashSet<>();
+        Binding selected = null;
+        boolean conflict = false;
+        for (BlockPos member : members) {
+            if (!(level.getBlockEntity(member) instanceof MonitorBlockEntity monitor)
+                || monitor.getCamera() == null) continue;
+            Binding binding = new Binding(monitor.getCamera(), monitor.getCameraId());
+            if (!inspected.add(binding) || !binding.hint.dimension().equals(level.dimension())) continue;
+            if (binding.available(level)) {
+                selected = binding;
+                conflict = false;
+                break;
             }
-            for (BlockPos member : analysis.members) {
-                if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor
-                    && (!java.util.Objects.equals(monitor.getCamera(), source)
-                        || !java.util.Objects.equals(monitor.getCameraId(), sourceId))) monitor.setCamera(source, sourceId);
+            // An absent UUID may be moving or unloaded. Don't erase competing unresolved bindings.
+            if (selected == null) selected = binding;
+            else if (binding.id == null || !binding.id.equals(selected.id)) conflict = true;
+        }
+        if (selected == null || conflict) return;
+        for (BlockPos member : members) {
+            if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor
+                && (!selected.hint.equals(monitor.getCamera())
+                    || !java.util.Objects.equals(monitor.getCameraId(), selected.id))) {
+                monitor.setCamera(selected.hint, selected.id);
             }
+        }
+    }
+
+    private record Binding(GlobalPos hint, @Nullable UUID id) {
+        boolean available(Level level) {
+            if (id != null) return CameraBlockEntity.find(level, id) != null
+                || ContraptionEndpointIndex.camera(level, id) != null;
+            BlockPos pos = hint.pos();
+            var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            return chunk != null && chunk.getBlockEntity(pos) instanceof CameraBlockEntity;
         }
     }
 
     private static Analysis analyze(Level level, BlockPos pos) {
         BlockPos origin = pos.immutable();
-        if (!canRead(level, origin))
+        BlockState initial = stateIfLoaded(level, origin);
+        if (initial == null)
             return new Analysis(origin, Direction.NORTH, Set.of(origin), false);
-        if (!level.getBlockState(origin).is(ModBlocks.MONITOR.get()))
+        if (!initial.is(ModBlocks.MONITOR.get()))
             return new Analysis(origin, Direction.NORTH, Set.of(origin), true);
-        Direction facing = level.getBlockState(origin).getValue(MonitorBlock.FACING);
+        Direction facing = initial.getValue(MonitorBlock.FACING);
         Direction right = facing.getCounterClockWise();
         Set<BlockPos> component = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        boolean[] fullyLoaded = {true};
+        boolean fullyLoaded = true;
         component.add(origin);
         queue.add(origin);
         Direction[] neighbors = {right, right.getOpposite(), Direction.UP, Direction.DOWN};
@@ -132,23 +173,28 @@ public final class MonitorWall {
             for (Direction direction : neighbors) {
                 BlockPos next = current.relative(direction);
                 if (component.contains(next)) continue;
-                if (!canRead(level, next)) {
-                    fullyLoaded[0] = false;
+                BlockState state = stateIfLoaded(level, next);
+                if (state == null) {
+                    fullyLoaded = false;
                     continue;
                 }
-                BlockState state = level.getBlockState(next);
                 if (state.is(ModBlocks.MONITOR.get()) && state.getValue(MonitorBlock.FACING) == facing) {
                     component.add(next);
                     queue.addLast(next);
                 }
             }
         }
-        return new Analysis(origin, facing, component, fullyLoaded[0]);
+        return new Analysis(origin, facing, component, fullyLoaded);
     }
 
-    private static boolean canRead(Level level, BlockPos pos) {
-        // Virtual worlds store the captured structure in a block map, not loaded terrain chunks.
-        return level instanceof VirtualRenderWorld || level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+    @Nullable
+    private static BlockState stateIfLoaded(Level level, BlockPos pos) {
+        if (level instanceof VirtualRenderWorld) return level.getBlockState(pos);
+        if (level instanceof net.minecraft.server.level.ServerLevel server) {
+            var chunk = server.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            return chunk == null ? null : chunk.getBlockState(pos);
+        }
+        return level.hasChunkAt(pos) ? level.getBlockState(pos) : null;
     }
 
     private static final class Analysis {

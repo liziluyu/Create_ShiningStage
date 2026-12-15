@@ -30,14 +30,12 @@ public abstract class CameraChunkMapMixin implements CameraEntityTracking.Regist
         for (Object tracked : entityMap.values()) ((CameraEntityTracking.Tracked) tracked).refreshCameraViewer(player);
     }
 
-    @Inject(method = "getChunkToSend(J)Lnet/minecraft/world/level/chunk/LevelChunk;", at = @At("RETURN"), cancellable = true)
-    private void createShiningStage$allowLoadedFullRemoteChunk(long key,
-            CallbackInfoReturnable<net.minecraft.world.level.chunk.LevelChunk> cir) {
-        if (cir.getReturnValue() == null && CameraChunkSubscriptions.hasDesiredChunk(this.level, key)) {
-            net.minecraft.world.level.ChunkPos pos = new net.minecraft.world.level.ChunkPos(key);
-            net.minecraft.world.level.chunk.LevelChunk loaded = this.level.getChunkSource().getChunkNow(pos.x, pos.z);
-            if (loaded != null && loaded.isLightCorrect()) cir.setReturnValue(loaded);
-        }
+    @Override
+    public boolean refreshCameraEntity(ServerPlayer player, int id) {
+        Object tracked = entityMap.get(id);
+        if (!(tracked instanceof CameraEntityTracking.Tracked cameraEntity)) return false;
+        cameraEntity.refreshCameraViewer(player);
+        return true;
     }
 
     @Inject(method = "getPlayers(Lnet/minecraft/world/level/ChunkPos;Z)Ljava/util/List;", at = @At("RETURN"), cancellable = true)

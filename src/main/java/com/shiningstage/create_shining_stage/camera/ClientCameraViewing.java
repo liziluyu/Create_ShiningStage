@@ -1,7 +1,7 @@
 package com.shiningstage.create_shining_stage.camera;
 
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +18,13 @@ import org.joml.Quaternionf;
 
 /** Renews visible-screen leases even before their remote camera chunk has arrived. */
 public final class ClientCameraViewing {
-    private static final Map<UUID, VisibleMonitor> VISIBLE = new LinkedHashMap<>();
+    private static final Comparator<VisibleMonitor> PRIORITY = Comparator
+        .comparingInt(VisibleMonitor::priority)
+        .thenComparingDouble(VisibleMonitor::distanceSquared)
+        .thenComparing(VisibleMonitor::source, CameraSourceKey.ORDER)
+        .thenComparing(VisibleMonitor::monitorId, Comparator.nullsLast(UUID::compareTo));
+    private static final Map<CameraSourceKey, VisibleMonitor> VISIBLE = new HashMap<>();
+    private static List<UUID> subscriptions = List.of();
     private static final Map<UUID, RemotePose> POSES = new HashMap<>();
     private static List<UUID> lastRequest = List.of();
     private static ClientLevel level;
@@ -28,21 +34,27 @@ public final class ClientCameraViewing {
 
     private ClientCameraViewing() {}
 
-    static void request(UUID monitorId, @Nullable UUID cameraId, double distanceSquared,
+    static void request(@Nullable UUID monitorId, CameraSourceKey source, double distanceSquared,
                         @Nullable ClientCameraSources.CameraPose pose, boolean localSource) {
-        if (monitorId == null) return;
-        UUID key = cameraId == null ? monitorId : cameraId;
-        boolean active = pose != null && pose.range() > 0;
+        boolean inRange = distanceSquared <= (double) CameraViewing.MONITOR_RANGE * CameraViewing.MONITOR_RANGE;
         boolean stopped = pose != null && pose.range() == 0;
-        if (stopped && localSource) {
-            VISIBLE.remove(key);
-            return;
-        }
-        VisibleMonitor old = VISIBLE.get(key);
-        int priority = active ? 0 : stopped ? 2 : 1;
-        if (old == null || priority < old.priority()
-            || priority == old.priority() && distanceSquared < old.distanceSquared())
-            VISIBLE.put(key, new VisibleMonitor(monitorId, distanceSquared, priority));
+        if ((stopped && localSource) || (!inRange && !localSource)) return;
+        // Keep stopped remote lenses eligible for a recovery probe when there is spare capacity.
+        int priority = pose == null ? 1 : stopped ? 2 : 0;
+        VisibleMonitor candidate = new VisibleMonitor(source, inRange ? monitorId : null, distanceSquared, priority);
+        VisibleMonitor old = VISIBLE.get(source);
+        if (old == null || PRIORITY.compare(candidate, old) < 0) VISIBLE.put(source, candidate);
+    }
+
+    /** Select once per completed main view. Lease renewals use the latest complete frame. */
+    static List<CameraSourceKey> selectSources() {
+        List<VisibleMonitor> selected = VISIBLE.values().stream().sorted(PRIORITY)
+            .limit(CameraViewing.MAX_CAMERAS).toList();
+        VISIBLE.clear();
+        subscriptions = selected.stream().map(VisibleMonitor::monitorId)
+            .filter(java.util.Objects::nonNull).toList();
+        return selected.stream().filter(candidate -> candidate.priority() == 0)
+            .map(VisibleMonitor::source).toList();
     }
 
     public static void tick() {
@@ -52,11 +64,7 @@ public final class ClientCameraViewing {
             level = minecraft.level;
         }
         if (level == null || minecraft.player == null || ++ticks % 10 != 0) return;
-        List<UUID> request = VISIBLE.values().stream()
-            .sorted(java.util.Comparator.comparingInt(VisibleMonitor::priority)
-                .thenComparingDouble(VisibleMonitor::distanceSquared))
-            .limit(CameraViewing.MAX_CAMERAS).map(VisibleMonitor::monitorId).toList();
-        VISIBLE.clear();
+        List<UUID> request = subscriptions;
         if (!request.isEmpty() || !lastRequest.isEmpty()) PacketDistributor.sendToServer(new CameraViewing.Request(request));
         lastRequest = request;
     }
@@ -107,6 +115,7 @@ public final class ClientCameraViewing {
             PacketDistributor.sendToServer(new CameraViewing.Request(List.of()));
         VISIBLE.clear();
         POSES.clear();
+        subscriptions = List.of();
         lastRequest = List.of();
         level = null;
         ticks = 0;
@@ -124,5 +133,5 @@ public final class ClientCameraViewing {
         }
     }
 
-    private record VisibleMonitor(UUID monitorId, double distanceSquared, int priority) {}
+    private record VisibleMonitor(CameraSourceKey source, @Nullable UUID monitorId, double distanceSquared, int priority) {}
 }

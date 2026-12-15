@@ -1,5 +1,7 @@
 package com.shiningstage.create_shining_stage.monitor;
 
+import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+
 import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
@@ -17,8 +19,10 @@ final class MonitorBindingClient {
         if (contraption == null) return;
         var oldInfo = contraption.getBlocks().get(payload.localPos());
         if (oldInfo == null || !oldInfo.state().is(ModBlocks.MONITOR.get())) return;
-        contraption.getBlocks().put(payload.localPos(), new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(
-            payload.localPos(), oldInfo.state(), payload.nbt().copy()));
+        var updated = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(
+            payload.localPos(), oldInfo.state(), payload.nbt().copy());
+        contraption.getBlocks().put(payload.localPos(), updated);
+        ContraptionEndpointIndex.blockChanged(entity, payload.localPos(), updated);
         var be = entity.getContraption().getBlockEntityClientSide(payload.localPos());
         if (be instanceof MonitorBlockEntity) be.loadWithComponents(payload.nbt(), level.registryAccess());
         MonitorWall.clearRenderCache();
