@@ -10,6 +10,7 @@ import com.shiningstage.create_shining_stage.camera.CameraViewing;
 import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
 import com.shiningstage.create_shining_stage.compat.sable.SableCompat;
 import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
+import com.shiningstage.create_shining_stage.speaker.SpeakerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -17,6 +18,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -34,17 +36,23 @@ public final class VideoNetwork {
         int packets;
         boolean allow(long tick) {
             if (lastTick != tick) { packets = 0; lastTick = tick; }
-            return ++packets <= 4;
+            return ++packets <= 6; // Two screen and two audio leases, an open UI and a control.
         }
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
+        registrar.playToClient(SpeakerRoutes.Routes.TYPE, SpeakerRoutes.Routes.CODEC,
+            (packet, context) -> context.enqueueWork(() -> SpeakerAudio.routes(packet)));
         registrar.playToClient(Snapshot.TYPE, Snapshot.CODEC,
             (packet, context) -> context.enqueueWork(() -> VideoClient.receive(packet)));
         registrar.playToServer(Watch.TYPE, Watch.CODEC, (packet, context) -> context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || !allowed(player)) return;
             if (packet.box) {
+                if (SpeakerRoutes.hears(player, packet.endpoint)) {
+                    watchSource(player, packet.endpoint, packet.revision, packet.sent, false);
+                    return;
+                }
                 var box = SetTopBoxBlockEntity.find(player.serverLevel(), packet.endpoint);
                 if (box == null || !near(player, box.getBlockPos())) return;
                 subscribe(player, packet.endpoint);
@@ -97,6 +105,17 @@ public final class VideoNetwork {
         watch(player, monitor, -1, 0, true);
     }
 
+    public static void inspectSpeaker(ServerPlayer player, BlockPos pos) {
+        var level = player.serverLevel();
+        if (level.isLoaded(pos) && near(player, pos) && level.getBlockEntity(pos) instanceof SpeakerBlockEntity speaker
+                && speaker.getVideoSource() != null)
+            inspectSpeakerSource(player, speaker.getVideoSource());
+    }
+
+    public static void inspectSpeakerSource(ServerPlayer player, UUID source) {
+        watchSource(player, source, -1, 0, true);
+    }
+
     private static void subscribe(ServerPlayer player, UUID id) {
         var leases = VIEWERS.computeIfAbsent(player, ignored -> new Viewer()).expires;
         long now = VideoState.now();
@@ -119,14 +138,20 @@ public final class VideoNetwork {
             id = data.getUUID("CameraId");
         }
         if (id == null) return;
+        watchSource(player, id, revision, sent, inspect);
+    }
+
+    @Nullable static VideoState sourceState(ServerLevel level, UUID id) {
         var box = SetTopBoxBlockEntity.find(level, id);
-        VideoState state;
-        if (box != null) state = box.video();
-        else {
-            var mounted = ContraptionEndpointIndex.setTopBox(level, id);
-            if (mounted == null || mounted.info().nbt() == null) return;
-            state = VideoState.read(mounted.info().nbt().getCompound("Video"));
-        }
+        if (box != null) return box.video();
+        var mounted = ContraptionEndpointIndex.setTopBox(level, id);
+        return mounted == null || mounted.info().nbt() == null ? null
+            : VideoState.read(mounted.info().nbt().getCompound("Video"));
+    }
+
+    private static void watchSource(ServerPlayer player, UUID id, long revision, long sent, boolean inspect) {
+        VideoState state = sourceState(player.serverLevel(), id);
+        if (state == null) return;
         subscribe(player, id);
         send(player, id, revision == state.revision() ? null : state, sent, inspect ? BlockPos.ZERO : null, false);
     }

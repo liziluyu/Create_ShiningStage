@@ -37,7 +37,13 @@ final class BilibiliVideo {
     private static final Cache<String, Stream> CACHE = CacheBuilder.newBuilder()
         .maximumSize(16).expireAfterWrite(5, TimeUnit.MINUTES).build();
 
-    record Stream(List<URI> urls, double fps, long aid, long cid) {}
+    record Stream(List<URI> urls, double fps, long aid, long cid, List<URI> audio) {
+        Stream audioOnly() throws IOException {
+            if (fps == 0) return this; // Progressive MP4 carries both tracks.
+            if (audio.isEmpty()) throw new IOException("No AAC audio representation");
+            return new Stream(audio, fps, aid, cid, List.of());
+        }
+    }
 
     static final class Failure extends IOException {
         final String reason, detail;
@@ -209,7 +215,9 @@ final class BilibiliVideo {
         Stream best = null;
         int quality = 0;
         if (allowDash && data.has("dash") && data.get("dash").isJsonObject()) {
-            var tracks = data.getAsJsonObject("dash").getAsJsonArray("video");
+            var dash = data.getAsJsonObject("dash");
+            var tracks = dash.getAsJsonArray("video");
+            List<URI> audio = audioUrls(dash);
             if (tracks != null) for (var entry : tracks) {
                 if (!entry.isJsonObject()) continue;
                 var track = entry.getAsJsonObject();
@@ -219,7 +227,7 @@ final class BilibiliVideo {
                 if (qn <= quality || !avc) continue;
                 List<URI> urls = sources(track, "baseUrl", "base_url");
                 if (urls.isEmpty()) continue;
-                best = new Stream(urls, frameRate(text(track, "frameRate", "frame_rate")), aid, cid);
+                best = new Stream(urls, frameRate(text(track, "frameRate", "frame_rate")), aid, cid, audio);
                 quality = qn;
             }
         }
@@ -227,9 +235,29 @@ final class BilibiliVideo {
         if (data.has("durl") && data.get("durl").isJsonArray() && data.getAsJsonArray("durl").size() == 1
                 && (text(data, "format").startsWith("mp4") || "mp4".equals(text(data, "type")))) {
             var urls = sources(data.getAsJsonArray("durl").get(0).getAsJsonObject(), "url");
-            if (!urls.isEmpty()) return new Stream(urls, 0, aid, cid);
+            if (!urls.isEmpty()) return new Stream(urls, 0, aid, cid, List.of());
         }
         return null;
+    }
+
+    // Prefer the smallest AAC-LC representation; positional playback is mono.
+    private static List<URI> audioUrls(JsonObject dash) {
+        List<URI> selected = List.of();
+        long rate = Long.MAX_VALUE;
+        if (!dash.has("audio") || !dash.get("audio").isJsonArray()) return selected;
+        for (var entry : dash.getAsJsonArray("audio")) {
+            if (!entry.isJsonObject()) continue;
+            var track = entry.getAsJsonObject();
+            if (!"mp4a.40.2".equalsIgnoreCase(text(track, "codecs"))) continue;
+            String bits = text(track, "bandwidth");
+            long candidate = bits.matches("[0-9]{1,10}") ? Long.parseLong(bits) : Integer.MAX_VALUE;
+            if (candidate >= rate) continue;
+            var urls = sources(track, "baseUrl", "base_url");
+            if (urls.isEmpty()) continue;
+            selected = urls;
+            rate = candidate;
+        }
+        return selected;
     }
 
     private static double frameRate(String value) {

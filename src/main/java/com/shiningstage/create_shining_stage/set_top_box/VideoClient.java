@@ -127,7 +127,7 @@ public final class VideoClient {
         return selected;
     }
 
-    private static boolean playable(UUID id) {
+    static boolean playable(UUID id) {
         Entry entry = STATES.get(id);
         return entry != null && VideoState.localTime() - entry.received < 6000
             && entry.state.durationMs() > 0 && trusted(entry.state.url());
@@ -137,6 +137,7 @@ public final class VideoClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         long now = VideoState.localTime();
+        SpeakerAudio.tick(mc, now);
         if (lastWatch != 0 && now - lastWatch < 2000) return;
         lastWatch = now;
         SetTopBoxScreen screen = mc.screen instanceof SetTopBoxScreen box ? box : null;
@@ -151,7 +152,14 @@ public final class VideoClient {
             VideoState current = state(id);
             PacketDistributor.sendToServer(new VideoNetwork.Watch(monitor, current == null ? -1 : current.revision(), now, false));
         });
+        for (UUID id : SpeakerAudio.sources()) {
+            if (WATCHING.containsKey(id) || (screen != null && screen.id.equals(id))) continue;
+            VideoState current = state(id);
+            PacketDistributor.sendToServer(new VideoNetwork.Watch(id, current == null ? -1 : current.revision(), now, true));
+        }
     }
+
+    static void refreshWatches() { lastWatch = 0; }
 
     public static void render(Map<Target, AllocationSize> allocations) {
         SURFACES.entrySet().removeIf(entry -> {
@@ -243,6 +251,7 @@ public final class VideoClient {
     }
 
     public static void reset() {
+        SpeakerAudio.reset();
         SESSIONS.values().forEach(Session::close);
         SESSIONS.clear();
         SURFACES.values().forEach(surface -> surface.close());

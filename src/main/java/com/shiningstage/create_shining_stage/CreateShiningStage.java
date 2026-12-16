@@ -7,6 +7,7 @@ import com.shiningstage.create_shining_stage.camera.CameraBlock;
 import com.shiningstage.create_shining_stage.camera.CameraEntityTracking;
 import com.shiningstage.create_shining_stage.camera.CameraViewing;
 import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
+import com.shiningstage.create_shining_stage.set_top_box.SpeakerRoutes;
 import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineBlockEntity;
 import com.shiningstage.create_shining_stage.datagen.ShiningStageRecipeProvider;
 import com.shiningstage.create_shining_stage.lighting.LegacyStageLightCleanup;
@@ -27,6 +28,7 @@ import com.shiningstage.create_shining_stage.registry.ModItems;
 import com.shiningstage.create_shining_stage.registry.ModMenuTypes;
 import com.shiningstage.create_shining_stage.sound.SoundRelayHandler;
 import com.shiningstage.create_shining_stage.speaker.SpeakerMovementBehaviour;
+import com.shiningstage.create_shining_stage.speaker.SpeakerMovingInteractionBehaviour;
 import com.shiningstage.create_shining_stage.truss.TrussBlock;
 
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
@@ -74,6 +76,7 @@ public class CreateShiningStage {
         NeoForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(StageRedstoneNetwork::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(SpeakerRoutes::publish);
         NeoForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onLevelTick);
@@ -101,6 +104,7 @@ public class CreateShiningStage {
             MovementBehaviour.REGISTRY.register(ModBlocks.MICROPHONE.get(), new MicrophoneMovementBehaviour());
             MovementBehaviour.REGISTRY.register(ModBlocks.SPEAKER.get(), new SpeakerMovementBehaviour());
             MovingInteractionBehaviour.REGISTRY.register(ModBlocks.MONITOR.get(), new MonitorMovingInteractionBehaviour());
+            MovingInteractionBehaviour.REGISTRY.register(ModBlocks.SPEAKER.get(), new SpeakerMovingInteractionBehaviour());
         });
         LOGGER.info("Create Shining Stage loaded");
     }

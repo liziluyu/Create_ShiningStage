@@ -102,7 +102,7 @@ public class SoundRelayHandler {
 
     /** Speaker counterpart of {@link #trackMountedMicrophone}. */
     public static void trackMountedSpeaker(MovementContext context) {
-        if (context.world.isClientSide) {
+        if (context.world.isClientSide || (context.blockEntityData != null && context.blockEntityData.hasUUID("VideoSource"))) {
             return;
         }
         AbstractContraptionEntity entity = context.contraption.entity;
@@ -303,7 +303,8 @@ public class SoundRelayHandler {
         // (SpotlightBlockEntity#cellPresent): an unloaded speaker is unreachable for this round, exactly
         // like a broken one. The mounted lookup below still runs — a contraption's speaker has no chunk of
         // its own to be loaded.
-        if (level.isLoaded(speakerPos) && level.getBlockEntity(speakerPos) instanceof SpeakerBlockEntity) {
+        if (level.isLoaded(speakerPos) && level.getBlockEntity(speakerPos) instanceof SpeakerBlockEntity speaker) {
+            if (speaker.getVideoSource() != null) return null; // Stale microphone binding from an unloaded chunk.
             // Past the guard the chunk is present, so the signal read is a plain in-memory lookup.
             return level.getBestNeighborSignal(speakerPos) > 0 ? Vec3.atCenterOf(speakerPos) : null;
         }

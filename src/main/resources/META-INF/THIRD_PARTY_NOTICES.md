@@ -14,7 +14,8 @@ from this mod overrides those rights.
 ## JCodec 0.2.5
 
 The unmodified Maven artifact `org.jcodec:jcodec:0.2.5` is included as a
-separate Jar-in-Jar library for reading MP4 tracks and decoding H.264.
+separate Jar-in-Jar library for reading MP4 tracks, decoding H.264 and
+decoding AAC-LC with its included JAAD implementation.
 Copyright 2008-2019 JCodecProject. The upstream license is included in
 `META-INF/licenses/JCodec-LICENSE.txt`.
 

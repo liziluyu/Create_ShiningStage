@@ -135,6 +135,7 @@ public class MicrophoneBlock extends HorizontalDirectionalBlock implements IBE<M
                                               Player player, InteractionHand hand, BlockHitResult hitResult) {
         if (stack.is(ModBlocks.SPEAKER_ITEM.get())) {
             if (!level.isClientSide) {
+                stack.remove(ModDataComponents.BOUND_VIDEO.get());
                 stack.set(ModDataComponents.BOUND_MIC.get(), GlobalPos.of(level.dimension(), pos));
                 player.displayClientMessage(
                     Component.translatable("block.create_shining_stage.speaker.bound"), true);

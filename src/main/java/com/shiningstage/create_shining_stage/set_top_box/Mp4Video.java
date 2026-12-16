@@ -54,7 +54,7 @@ abstract class Mp4Video {
     abstract boolean canSkipTo(long timeMs);
     abstract MP4Packet next() throws IOException;
 
-    private static void checkBoxes(VideoChannel channel) throws IOException {
+    static void checkBoxes(VideoChannel channel) throws IOException {
         long length = channel.size(), offset = 0;
         ByteBuffer header = ByteBuffer.allocate(16);
         boolean movie = false;

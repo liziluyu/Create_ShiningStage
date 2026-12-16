@@ -3,6 +3,9 @@ package com.shiningstage.create_shining_stage.registry;
 import java.util.function.Supplier;
 import java.util.UUID;
 import java.util.List;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.StreamCodec;
 
 import com.shiningstage.create_shining_stage.CreateShiningStage;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
@@ -21,6 +24,20 @@ public class ModDataComponents {
         COMPONENTS.register("bound_mic", () -> DataComponentType.<GlobalPos>builder()
             .persistent(GlobalPos.CODEC)
             .networkSynchronized(GlobalPos.STREAM_CODEC)
+            .build());
+
+    /** The position is only an outline hint. A replacement box must not inherit this binding. */
+    public record VideoBinding(GlobalPos hint, UUID id) {}
+    public static final Supplier<DataComponentType<VideoBinding>> BOUND_VIDEO =
+        COMPONENTS.register("bound_video", () -> DataComponentType.<VideoBinding>builder()
+            .persistent(RecordCodecBuilder.create(instance -> instance.group(
+                GlobalPos.CODEC.fieldOf("hint").forGetter(VideoBinding::hint),
+                UUIDUtil.CODEC.fieldOf("id").forGetter(VideoBinding::id)
+            ).apply(instance, VideoBinding::new)))
+            .networkSynchronized(StreamCodec.of((b, binding) -> {
+                GlobalPos.STREAM_CODEC.encode(b, binding.hint());
+                b.writeUUID(binding.id());
+            }, b -> new VideoBinding(GlobalPos.STREAM_CODEC.decode(b), b.readUUID())))
             .build());
 
     /** Legacy component retained for old monitor items; camera targets now use BOUND_MONITOR. */

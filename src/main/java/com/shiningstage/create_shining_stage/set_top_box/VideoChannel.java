@@ -7,6 +7,9 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
 import java.nio.channels.NonWritableChannelException;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.apache.http.client.config.RequestConfig;
@@ -20,6 +23,19 @@ final class VideoChannel implements SeekableByteChannel {
     private static final Pattern RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private static final int PAGE = 512 * 1024;
     private static final int MAX_WHOLE_FILE = 32 * 1024 * 1024;
+    // Progressive audio and video have independent cursors in one interleaved file.
+    // Share immutable response bytes while the file is open, never an HTTP client or cursor.
+    private static final Map<URI, SharedFile> FILES = new HashMap<>();
+    private record Range(long start, byte[] bytes) {}
+    private static final class SharedFile {
+        final ArrayDeque<Range> pages = new ArrayDeque<>();
+        int readers;
+        byte[] header;
+        long length;
+        String tag;
+    }
+    private SharedFile shared;
+    private URI fileKey;
     private final String url;
     private BilibiliVideo.Stream stream;
     private URI uri;
@@ -32,6 +48,10 @@ final class VideoChannel implements SeekableByteChannel {
     private String tag;
 
     VideoChannel(String url) throws IOException {
+        this(url, false);
+    }
+
+    VideoChannel(String url, boolean audio) throws IOException {
         if (VideoState.host(url).isEmpty()) throw new IOException("Invalid HTTPS media URL");
         this.url = url;
         http = HttpClients.custom().disableAutomaticRetries().disableRedirectHandling()
@@ -40,7 +60,9 @@ final class VideoChannel implements SeekableByteChannel {
                 .setConnectionRequestTimeout(6000).setSocketTimeout(12000).build()).build();
         try {
             stream = BilibiliPage.isSite(url) ? BilibiliVideo.resolve(url, http) : null;
+            if (audio && stream != null) stream = stream.audioOnly();
             uri = stream == null ? URI.create(url) : stream.urls().getFirst();
+            if (dashFrameRate() == 0) shareFile();
         } catch (IOException | RuntimeException failure) {
             http.close();
             throw failure;
@@ -49,10 +71,19 @@ final class VideoChannel implements SeekableByteChannel {
 
     double dashFrameRate() { return stream == null ? 0 : stream.fps(); }
 
+    private void shareFile() {
+        synchronized (FILES) {
+            fileKey = uri;
+            shared = FILES.computeIfAbsent(fileKey, key -> new SharedFile());
+            shared.readers++;
+        }
+    }
+
     void switchToProgressive() throws IOException {
         stream = BilibiliVideo.progressive(url, http, stream);
         source = 0;
         uri = stream.urls().getFirst();
+        shareFile();
         length = -1;
         position = start = 0;
         header = data = new byte[0];
@@ -77,6 +108,40 @@ final class VideoChannel implements SeekableByteChannel {
     }
 
     private void fetch(long offset) throws IOException {
+        if (shared == null) {
+            loadRange(offset);
+            return;
+        }
+        synchronized (shared) {
+            if (shared.header != null) {
+                length = shared.length;
+                if (offset == 0) {
+                    start = 0;
+                    data = header = shared.header;
+                    tag = shared.tag;
+                    return;
+                }
+                for (var page : shared.pages) {
+                    if (offset >= page.start && offset - page.start < page.bytes.length) {
+                        start = page.start;
+                        data = page.bytes;
+                        return;
+                    }
+                }
+            }
+            loadRange(offset);
+            if (offset == 0) {
+                shared.header = header;
+                shared.length = length;
+                shared.tag = tag;
+            } else {
+                if (shared.pages.size() == 6) shared.pages.removeFirst();
+                shared.pages.addLast(new Range(start, data));
+            }
+        }
+    }
+
+    private void loadRange(long offset) throws IOException {
         while (true) {
             try {
                 fetchRange(offset);
@@ -167,5 +232,12 @@ final class VideoChannel implements SeekableByteChannel {
     @Override public boolean isOpen() { return open; }
     @Override public int write(ByteBuffer src) { throw new NonWritableChannelException(); }
     @Override public VideoChannel truncate(long size) { throw new NonWritableChannelException(); }
-    @Override public void close() throws IOException { open = false; http.close(); }
+    @Override public void close() throws IOException {
+        if (!open) return;
+        open = false;
+        if (shared != null) synchronized (FILES) {
+            if (--shared.readers == 0) FILES.remove(fileKey, shared);
+        }
+        http.close();
+    }
 }

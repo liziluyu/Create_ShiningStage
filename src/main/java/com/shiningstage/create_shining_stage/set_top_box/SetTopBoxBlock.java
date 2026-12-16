@@ -6,6 +6,12 @@ import com.simibubi.create.foundation.block.IBE;
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.camera.CameraBlock;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModDataComponents;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
 import com.simibubi.create.content.equipment.wrench.WrenchItem;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -53,6 +59,21 @@ public class SetTopBoxBlock extends HorizontalDirectionalBlock implements IBE<Se
     public SetTopBoxBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.is(ModBlocks.SPEAKER_ITEM.get())) {
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof SetTopBoxBlockEntity box) {
+                stack.remove(ModDataComponents.BOUND_MIC.get());
+                stack.set(ModDataComponents.BOUND_VIDEO.get(), new ModDataComponents.VideoBinding(
+                    GlobalPos.of(level.dimension(), pos), box.getSourceId()));
+                player.displayClientMessage(Component.translatable("block.create_shining_stage.speaker.video_bound"), true);
+            }
+            return ItemInteractionResult.SUCCESS;
+        }
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
     @Override

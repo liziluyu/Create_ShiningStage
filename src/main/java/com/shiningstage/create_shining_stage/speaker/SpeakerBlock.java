@@ -1,10 +1,14 @@
 package com.shiningstage.create_shining_stage.speaker;
 
-import java.util.List;
-
 import com.mojang.serialization.MapCodec;
 
 import com.shiningstage.create_shining_stage.microphone.MicrophoneBlockEntity;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
+import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.registry.ModDataComponents;
 
@@ -88,13 +92,31 @@ public class SpeakerBlock extends HorizontalDirectionalBlock implements IBE<Spea
         return ModBlockEntityTypes.SPEAKER.get();
     }
 
-    // Binding flow (display-link style): the stack carries BOUND_MIC from right-clicking a microphone;
-    // placing registers both directions. A stack without the component places an inert decoration.
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!player.getMainHandItem().isEmpty() || !(level.getBlockEntity(pos) instanceof SpeakerBlockEntity speaker)
+                || speaker.getVideoSource() == null) return InteractionResult.PASS;
+        if (player instanceof ServerPlayer server) VideoNetwork.inspectSpeaker(server, pos);
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    // The next placement consumes the selected source. Unbound speakers are silent decoration.
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer,
                             ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         GlobalPos mic = stack.get(ModDataComponents.BOUND_MIC.get());
+        var video = stack.get(ModDataComponents.BOUND_VIDEO.get());
+        if (video != null) {
+            stack.remove(ModDataComponents.BOUND_VIDEO.get());
+            stack.remove(ModDataComponents.BOUND_MIC.get());
+            if (level.isClientSide) return;
+            if (video.hint().dimension().equals(level.dimension()) && (SetTopBoxBlockEntity.find(level, video.id()) != null
+                || ContraptionEndpointIndex.setTopBox(level, video.id()) != null)
+                && level.getBlockEntity(pos) instanceof SpeakerBlockEntity speaker) speaker.bindVideo(video.id());
+            else warn(placer instanceof Player p ? p : null, "block.create_shining_stage.speaker.video_missing");
+            return;
+        }
         if (mic == null) {
             return;
         }
