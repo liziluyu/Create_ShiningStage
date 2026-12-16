@@ -7,6 +7,8 @@ import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlock;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
@@ -125,10 +127,13 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
 
     /** A target can disappear during a placement event, before NeoForge commits the stack. */
     public static void validatePlacement(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getPlacedBlock().getBlock() instanceof CameraBlock)
-            || !(event.getLevel() instanceof ServerLevel level)
-            || !(level.getBlockEntity(event.getPos()) instanceof CameraBlockEntity camera)) return;
-        PendingBinding pending = camera.pendingBinding();
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        PendingBinding pending;
+        if (event.getPlacedBlock().getBlock() instanceof CameraBlock
+            && level.getBlockEntity(event.getPos()) instanceof CameraBlockEntity camera) pending = camera.pendingBinding();
+        else if (event.getPlacedBlock().getBlock() instanceof SetTopBoxBlock
+            && level.getBlockEntity(event.getPos()) instanceof SetTopBoxBlockEntity box) pending = box.pendingBinding();
+        else return;
         if (pending != null && resolveTargets(level, pending.selections()) == null) {
             event.setCanceled(true);
             pending.failed();
@@ -149,33 +154,40 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
         return targets;
     }
 
-    record PendingBinding(@Nullable LivingEntity placer, ItemStack stack, List<MonitorSelections.Selection> selections) {
-        void failed() {
+    public record PendingBinding(@Nullable LivingEntity placer, ItemStack stack, List<MonitorSelections.Selection> selections) {
+        public void failed() {
             if (placer instanceof Player player)
                 player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bind_failed"), true);
         }
 
-        void commit(CameraBlockEntity cameraEntity) {
-            Level level = cameraEntity.getLevel();
+        public void commit(CameraBlockEntity cameraEntity) {
+            commitFrom(cameraEntity.getLevel(), cameraEntity.getBlockPos(), cameraEntity.getCameraId(), false);
+        }
+
+        public void commit(SetTopBoxBlockEntity box) {
+            commitFrom(box.getLevel(), box.getBlockPos(), box.getSourceId(), true);
+        }
+
+        private void commitFrom(Level level, BlockPos sourcePos, UUID cameraId, boolean videoSource) {
             if (level == null) return;
             List<MonitorBinding.Target> resolvedTargets = resolveTargets(level, selections);
             if (resolvedTargets == null) {
                 failed();
                 return;
             }
-            GlobalPos camera = GlobalPos.of(level.dimension(), cameraEntity.getBlockPos());
-            UUID cameraId = cameraEntity.getCameraId();
+            GlobalPos camera = GlobalPos.of(level.dimension(), sourcePos);
             for (MonitorBinding.Target resolved : resolvedTargets) {
                 if (resolved.isMounted()) {
-                    MonitorBinding.bindMountedWall(resolved, camera, cameraId);
+                    MonitorBinding.bindMountedWall(resolved, camera, cameraId, videoSource);
                 } else if (resolved.placed() != null) {
                     for (BlockPos member : MonitorWall.find(level, resolved.placed().getBlockPos()).positions())
-                        if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor) monitor.setCamera(camera, cameraId);
+                        if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor) monitor.setCamera(camera, cameraId, videoSource);
                 }
             }
             if (MonitorSelections.get(stack).equals(selections)) MonitorSelections.clear(stack);
             if (placer instanceof Player player)
-                player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bound"), true);
+                player.displayClientMessage(Component.translatable(videoSource
+                    ? "gui.create_shining_stage.video.bound" : "block.create_shining_stage.camera.bound"), true);
         }
     }
 }

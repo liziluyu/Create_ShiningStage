@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import com.shiningstage.create_shining_stage.CreateShiningStage;
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineBlockEntity;
 import com.shiningstage.create_shining_stage.fill_light.FillLightBlockEntity;
 import com.shiningstage.create_shining_stage.microphone.MicrophoneBlockEntity;
@@ -19,6 +20,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public class ModBlockEntityTypes {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, CreateShiningStage.MOD_ID);
+
+    public static final Supplier<BlockEntityType<SetTopBoxBlockEntity>> SET_TOP_BOX =
+        BLOCK_ENTITIES.register("set_top_box",
+            () -> BlockEntityType.Builder.of(SetTopBoxBlockEntity::new, ModBlocks.SET_TOP_BOX.get()).build(null));
 
     public static final Supplier<BlockEntityType<SpotlightBlockEntity>> SPOTLIGHT =
         BLOCK_ENTITIES.register("spotlight",

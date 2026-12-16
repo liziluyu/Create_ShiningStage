@@ -2,6 +2,21 @@ package com.shiningstage.create_shining_stage.set_top_box;
 
 import com.mojang.serialization.MapCodec;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
+import com.simibubi.create.foundation.block.IBE;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.camera.CameraBlock;
+import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
+import com.simibubi.create.content.equipment.wrench.WrenchItem;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import org.jetbrains.annotations.Nullable;
 
 import net.createmod.catnip.math.VoxelShaper;
 import net.minecraft.core.BlockPos;
@@ -16,7 +31,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public class SetTopBoxBlock extends HorizontalDirectionalBlock implements IWrenchable {
+public class SetTopBoxBlock extends HorizontalDirectionalBlock implements IBE<SetTopBoxBlockEntity>, IWrenchable {
     public static final MapCodec<SetTopBoxBlock> CODEC = simpleCodec(SetTopBoxBlock::new);
 
     // Step the two angled antennas separately so the space above the lid stays open.
@@ -58,5 +73,41 @@ public class SetTopBoxBlock extends HorizontalDirectionalBlock implements IWrenc
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE.get(state.getValue(FACING));
+    }
+
+    @Override
+    public Class<SetTopBoxBlockEntity> getBlockEntityClass() {
+        return SetTopBoxBlockEntity.class;
+    }
+
+    @Override
+    public net.minecraft.world.level.block.entity.BlockEntityType<? extends SetTopBoxBlockEntity> getBlockEntityType() {
+        return ModBlockEntityTypes.SET_TOP_BOX.get();
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof SetTopBoxBlockEntity box)) return;
+        var selections = MonitorSelections.get(stack);
+        if (selections.isEmpty()) return;
+        box.deferBinding(new CameraBlock.PendingBinding(placer, stack, selections));
+        if (!level.captureBlockSnapshots) box.commitBinding();
+    }
+
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !level.restoringBlockSnapshots && !oldState.is(this)
+            && level.getBlockEntity(pos) instanceof SetTopBoxBlockEntity box) box.commitBinding();
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        var item = player.getMainHandItem().getItem();
+        if (item instanceof BlockItem || item instanceof WrenchItem) return InteractionResult.PASS;
+        if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof SetTopBoxBlockEntity box)
+            VideoNetwork.open(serverPlayer, box);
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 }

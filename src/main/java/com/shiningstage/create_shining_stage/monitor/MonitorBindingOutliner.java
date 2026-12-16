@@ -53,8 +53,8 @@ public final class MonitorBindingOutliner {
         ItemStack offhand = minecraft.player.getOffhandItem();
         SHOWN_THIS_TICK.clear();
         ClientLevel level = minecraft.level;
-        if (main.is(ModBlocks.CAMERA_ITEM.get())) showSelections(level, main);
-        if (offhand.is(ModBlocks.CAMERA_ITEM.get())) showSelections(level, offhand);
+        if (main.is(ModBlocks.CAMERA_ITEM.get()) || main.is(ModBlocks.SET_TOP_BOX_ITEM.get())) showSelections(level, main);
+        if (offhand.is(ModBlocks.CAMERA_ITEM.get()) || offhand.is(ModBlocks.SET_TOP_BOX_ITEM.get())) showSelections(level, offhand);
         OUTLINED.removeIf(id -> {
             if (SHOWN_THIS_TICK.contains(id)) return false;
             Outliner.getInstance().remove(SLOT_PREFIX + id);

@@ -48,10 +48,10 @@ public final class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEn
         }
         MonitorScreenGeometry.Geometry geometry = MonitorScreenGeometry.get(
             wall.width(), wall.height(), wall.tileX(), wall.tileY());
-        float width = ClientCameraFeeds.pixelSize(wall.width(), wall.height());
-        float height = ClientCameraFeeds.pixelSize(wall.height(), wall.width());
-        int x = ClientCameraFeeds.pixelOffset(wall.tileX());
-        int y = ClientCameraFeeds.pixelOffset(wall.tileY());
+        float width = MonitorResolution.pixelSize(wall.width(), wall.height());
+        float height = MonitorResolution.pixelSize(wall.height(), wall.width());
+        int x = MonitorResolution.pixelOffset(wall.tileX());
+        int y = MonitorResolution.pixelOffset(wall.tileY());
         float u0 = x / width;
         float v0 = y / height;
         float u1 = (x + geometry.pixelWidth()) / width;

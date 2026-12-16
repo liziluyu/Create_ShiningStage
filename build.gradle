@@ -81,6 +81,18 @@ configurations {
 }
 
 dependencies {
+    // MP4 demuxing on every client and a pure Java H.264 fallback.
+    jarJar(implementation("org.jcodec:jcodec")) {
+        transitive = false
+        version {
+            strictly '[0.2.5,0.3)'
+            prefer '0.2.5'
+        }
+    }
+    // ModDevGradle's dev launcher only exposes ordinary Java libraries on the game
+    // classpath when explicitly listed here. Both decoders use JCodec for MP4 input.
+    clientAdditionalRuntimeClasspath("org.jcodec:jcodec:0.2.5") { transitive = false }
+
     // Create dependencies
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
     implementation "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"

@@ -8,6 +8,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -38,6 +39,7 @@ abstract class CameraCloneMixin {
         CompoundTag copy = save.call(original, registries);
         if (!moving.get()) {
             if (original instanceof CameraBlockEntity) copy.putUUID("CameraId", UUID.randomUUID());
+            if (original instanceof SetTopBoxBlockEntity) copy.putUUID("SourceId", UUID.randomUUID());
             if (original instanceof MonitorBlockEntity) copy.putUUID("MonitorId", UUID.randomUUID());
         }
         return copy;

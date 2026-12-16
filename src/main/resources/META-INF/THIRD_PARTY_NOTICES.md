@@ -11,6 +11,15 @@ compatible modified versions, and reverse engineer the combined work as needed
 to debug those modifications, as provided by the LGPL. No additional restriction
 from this mod overrides those rights.
 
+## JCodec 0.2.5
+
+The unmodified Maven artifact `org.jcodec:jcodec:0.2.5` is included as a
+separate Jar-in-Jar library for reading MP4 tracks and decoding H.264.
+Copyright 2008-2019 JCodecProject. The upstream license is included in
+`META-INF/licenses/JCodec-LICENSE.txt`.
+
+[Published sources](https://repo.maven.apache.org/maven2/org/jcodec/jcodec/0.2.5/jcodec-0.2.5-sources.jar)
+
 ## Veil 4.3.2
 
 - Authors: FoundryMC and contributors (see the upstream source and its notices).

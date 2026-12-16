@@ -74,20 +74,24 @@ public final class ContraptionEndpointIndex {
     private static Key key(@Nullable StructureBlockInfo info) {
         if (info == null || info.nbt() == null) return null;
         boolean camera = info.state().is(ModBlocks.CAMERA.get());
-        if (!camera && !info.state().is(ModBlocks.MONITOR.get())) return null;
-        String tag = camera ? "CameraId" : "MonitorId";
-        return info.nbt().hasUUID(tag) ? new Key(info.nbt().getUUID(tag), camera) : null;
+        boolean monitor = info.state().is(ModBlocks.MONITOR.get());
+        boolean box = info.state().is(ModBlocks.SET_TOP_BOX.get());
+        if (!camera && !monitor && !box) return null;
+        String tag = camera ? "CameraId" : monitor ? "MonitorId" : "SourceId";
+        return info.nbt().hasUUID(tag) ? new Key(info.nbt().getUUID(tag), camera ? 1 : monitor ? 0 : 2) : null;
     }
 
     @Nullable
     public static Mounted monitor(Level level, UUID id) {
-        return find(level, new Key(id, false));
+        return find(level, new Key(id, 0));
     }
 
     @Nullable
     public static Mounted camera(Level level, UUID id) {
-        return find(level, new Key(id, true));
+        return find(level, new Key(id, 1));
     }
+
+    @Nullable public static Mounted setTopBox(Level level, UUID id) { return find(level, new Key(id, 2)); }
 
     @Nullable
     private static synchronized Mounted find(Level level, Key key) {
@@ -111,7 +115,7 @@ public final class ContraptionEndpointIndex {
         return null;
     }
 
-    private record Key(UUID id, boolean camera) {}
+    private record Key(UUID id, int type) {}
     private record Entry(WeakReference<AbstractContraptionEntity> entity, BlockPos pos) {}
     public record Mounted(AbstractContraptionEntity entity, BlockPos localPos, StructureBlockInfo info) {}
 }

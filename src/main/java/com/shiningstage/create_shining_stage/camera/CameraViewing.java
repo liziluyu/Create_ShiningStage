@@ -103,11 +103,12 @@ public final class CameraViewing {
                     net.minecraft.core.GlobalPos source;
                     UUID cameraId;
                     if (monitor.placed() != null) {
+                        if (monitor.placed().isVideoSource()) continue;
                         source = monitor.placed().getCamera();
                         cameraId = monitor.placed().getCameraId();
                     } else {
                         var data = monitor.info().nbt();
-                        if (data == null || !data.hasUUID("CameraId") || !data.contains("Camera")) continue;
+                        if (data == null || data.getBoolean("VideoSource") || !data.hasUUID("CameraId") || !data.contains("Camera")) continue;
                         source = net.minecraft.core.GlobalPos.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, data.get("Camera"))
                             .result().orElse(null);
                         cameraId = data.getUUID("CameraId");
@@ -193,7 +194,7 @@ public final class CameraViewing {
         CameraChunkSubscriptions.clearPlayer(player);
     }
 
-    private static Vec3 monitorPosition(ServerLevel level, MonitorBinding.Target target) {
+    public static Vec3 monitorPosition(ServerLevel level, MonitorBinding.Target target) {
         if (target.placed() != null) return SableCompat.toWorldPosition(level, target.placed().getBlockPos(), Vec3.atCenterOf(target.placed().getBlockPos()));
         Vec3 local = target.entity().toGlobalVector(Vec3.atCenterOf(target.localPos()), 1);
         return SableCompat.toWorldPosition(level, target.entity().blockPosition(), local);

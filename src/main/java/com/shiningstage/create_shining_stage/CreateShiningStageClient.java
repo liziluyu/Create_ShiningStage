@@ -3,6 +3,7 @@ package com.shiningstage.create_shining_stage;
 import com.shiningstage.create_shining_stage.camera.CameraClientConfig;
 import com.shiningstage.create_shining_stage.camera.ClientCameraFeeds;
 import com.shiningstage.create_shining_stage.camera.ClientCameraViewing;
+import com.shiningstage.create_shining_stage.set_top_box.VideoClient;
 import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineRenderer;
 import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineScreen;
 import com.shiningstage.create_shining_stage.compat.iris.IrisCameraRenderState;
@@ -52,6 +53,7 @@ public class CreateShiningStageClient {
                 SpeakerBindingOutliner.tick();
                 MonitorBindingOutliner.tick();
                 ClientCameraViewing.tick();
+                VideoClient.tick();
                 ClientStageLighting.tick();
             });
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, event -> {
@@ -74,6 +76,7 @@ public class CreateShiningStageClient {
             event -> {
                 StageLightingSettings.resetClient();
                 PositionZeroItemPolicy.resetClient();
+                VideoClient.disconnect();
                 ClientCameraFeeds.reset();
             });
     }

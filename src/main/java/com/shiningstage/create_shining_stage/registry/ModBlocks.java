@@ -128,7 +128,7 @@ public class ModBlocks {
         BLOCKS.register("set_top_box", () -> new SetTopBoxBlock(BlockBehaviour.Properties.of()
             .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
     public static final Supplier<BlockItem> SET_TOP_BOX_ITEM =
-        ITEMS.register("set_top_box", () -> new BlockItem(SET_TOP_BOX.get(), new Item.Properties()));
+        ITEMS.register("set_top_box", () -> new CameraBlockItem(SET_TOP_BOX.get(), new Item.Properties()));
 
     public static final Supplier<TrussBlock> TRUSS =
         BLOCKS.register("truss", () -> new TrussBlock(BlockBehaviour.Properties.of()

@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import com.shiningstage.create_shining_stage.camera.CameraBlock;
 import com.shiningstage.create_shining_stage.camera.CameraEntityTracking;
 import com.shiningstage.create_shining_stage.camera.CameraViewing;
+import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
 import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineBlockEntity;
 import com.shiningstage.create_shining_stage.datagen.ShiningStageRecipeProvider;
 import com.shiningstage.create_shining_stage.lighting.LegacyStageLightCleanup;
@@ -64,6 +65,7 @@ public class CreateShiningStage {
         modEventBus.addListener(StageLightingSettings::onConfigReloading);
         modEventBus.addListener(MonitorBinding::registerPayloads);
         modEventBus.addListener(CameraViewing::registerPayloads);
+        modEventBus.addListener(VideoNetwork::registerPayloads);
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::gatherData);
         NeoForge.EVENT_BUS.addListener(SoundRelayHandler::onAtPosition);

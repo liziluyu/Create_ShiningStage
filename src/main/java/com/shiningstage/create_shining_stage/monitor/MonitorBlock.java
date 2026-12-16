@@ -3,6 +3,9 @@ package com.shiningstage.create_shining_stage.monitor;
 import com.mojang.serialization.MapCodec;
 
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
 import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
@@ -131,6 +134,18 @@ public class MonitorBlock extends HorizontalDirectionalBlock implements IBE<Moni
     }
 
     @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
+            Player player, BlockHitResult hit) {
+        if (player.getMainHandItem().isEmpty() && level.getBlockEntity(pos) instanceof MonitorBlockEntity monitor
+            && monitor.isVideoSource()) {
+            if (player instanceof ServerPlayer server && monitor.getMonitorId() != null)
+                VideoNetwork.inspect(server, monitor.getMonitorId());
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return InteractionResult.PASS;
+    }
+
+    @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                                Player player, InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
         IPlacementHelper helper = PlacementHelpers.get(PLACEMENT_HELPER);
@@ -139,7 +154,7 @@ public class MonitorBlock extends HorizontalDirectionalBlock implements IBE<Moni
                 .placeInWorld(level, (BlockItem) stack.getItem(), player, hand, hit);
             return ItemInteractionResult.SUCCESS;
         }
-        if (!stack.is(ModBlocks.CAMERA_ITEM.get())) {
+        if (!stack.is(ModBlocks.CAMERA_ITEM.get()) && !stack.is(ModBlocks.SET_TOP_BOX_ITEM.get())) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if (!level.isClientSide) {
