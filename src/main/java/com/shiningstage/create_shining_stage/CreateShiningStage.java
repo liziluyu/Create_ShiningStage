@@ -33,6 +33,8 @@ import com.shiningstage.create_shining_stage.truss.TrussBlock;
 
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
+import com.simibubi.create.api.contraption.BlockMovementChecks;
+import com.simibubi.create.api.contraption.BlockMovementChecks.CheckResult;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -99,6 +101,11 @@ public class CreateShiningStage {
 
     private void commonSetup(final FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
+            // Create and Aeronautics skip brittle assembly roots. A camera survives without
+            // support, so keep HANGING's attachment direction but opt out of its brittle default.
+            BlockMovementChecks.registerBrittleCheck(state ->
+                state.getBlock() instanceof CameraBlock ? CheckResult.FAIL : CheckResult.PASS);
+
             // Contraption actors: a mounted microphone or speaker keeps relaying while its structure
             // moves, with no block entity and no redstone involved (see SoundRelayHandler).
             MovementBehaviour.REGISTRY.register(ModBlocks.MICROPHONE.get(), new MicrophoneMovementBehaviour());
