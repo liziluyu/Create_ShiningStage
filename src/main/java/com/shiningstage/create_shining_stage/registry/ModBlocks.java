@@ -11,6 +11,8 @@ import com.shiningstage.create_shining_stage.microphone.MicrophoneBlock;
 import com.shiningstage.create_shining_stage.monitor.MonitorBlock;
 import com.shiningstage.create_shining_stage.pole.PoleBlock;
 import com.shiningstage.create_shining_stage.position_zero.PositionZeroBlock;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlock;
+import com.shiningstage.create_shining_stage.single_stage_light.SingleStageLightBlock;
 import com.shiningstage.create_shining_stage.speaker.SpeakerBlock;
 import com.shiningstage.create_shining_stage.spotlight.SpotlightBlock;
 import com.shiningstage.create_shining_stage.spotlight.SpotlightBlockFacing;
@@ -18,6 +20,7 @@ import com.shiningstage.create_shining_stage.stage_casing.StageCasingBlock;
 import com.shiningstage.create_shining_stage.tripod.TripodBlock;
 import com.shiningstage.create_shining_stage.truss.TrussBlock;
 import com.shiningstage.create_shining_stage.truss.TrussBlockItem;
+import com.shiningstage.create_shining_stage.twin_stage_light.TwinStageLightBlock;
 
 import com.simibubi.create.content.kinetics.simpleRelays.encased.EncasedCogwheelBlock;
 import com.simibubi.create.content.kinetics.simpleRelays.encased.EncasedShaftBlock;
@@ -59,6 +62,18 @@ public class ModBlocks {
             .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
     public static final Supplier<BlockItem> FILL_LIGHT_ITEM =
         ITEMS.register("fill_light", () -> new BlockItem(FILL_LIGHT.get(), new Item.Properties()));
+
+    public static final Supplier<SingleStageLightBlock> SINGLE_STAGE_LIGHT =
+        BLOCKS.register("single_stage_light", () -> new SingleStageLightBlock(BlockBehaviour.Properties.of()
+            .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
+    public static final Supplier<BlockItem> SINGLE_STAGE_LIGHT_ITEM =
+        ITEMS.register("single_stage_light", () -> new BlockItem(SINGLE_STAGE_LIGHT.get(), new Item.Properties()));
+
+    public static final Supplier<TwinStageLightBlock> TWIN_STAGE_LIGHT =
+        BLOCKS.register("twin_stage_light", () -> new TwinStageLightBlock(BlockBehaviour.Properties.of()
+            .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
+    public static final Supplier<BlockItem> TWIN_STAGE_LIGHT_ITEM =
+        ITEMS.register("twin_stage_light", () -> new BlockItem(TWIN_STAGE_LIGHT.get(), new Item.Properties()));
 
     public static final Supplier<TripodBlock> TRIPOD =
         BLOCKS.register("tripod", () -> new TripodBlock(BlockBehaviour.Properties.of()
@@ -108,6 +123,12 @@ public class ModBlocks {
             .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
     public static final Supplier<BlockItem> MONITOR_ITEM =
         ITEMS.register("monitor", () -> new BlockItem(MONITOR.get(), new Item.Properties()));
+
+    public static final Supplier<SetTopBoxBlock> SET_TOP_BOX =
+        BLOCKS.register("set_top_box", () -> new SetTopBoxBlock(BlockBehaviour.Properties.of()
+            .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
+    public static final Supplier<BlockItem> SET_TOP_BOX_ITEM =
+        ITEMS.register("set_top_box", () -> new BlockItem(SET_TOP_BOX.get(), new Item.Properties()));
 
     public static final Supplier<TrussBlock> TRUSS =
         BLOCKS.register("truss", () -> new TrussBlock(BlockBehaviour.Properties.of()

@@ -15,7 +15,9 @@ import com.shiningstage.create_shining_stage.position_zero.PositionZeroRenderer;
 import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.registry.ModMenuTypes;
 import com.shiningstage.create_shining_stage.speaker.SpeakerBindingOutliner;
+import com.shiningstage.create_shining_stage.spotlight.SpotlightModel;
 import com.shiningstage.create_shining_stage.spotlight.SpotlightRenderer;
+import com.shiningstage.create_shining_stage.stage_light.StageLightModel;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -37,6 +39,8 @@ public class CreateShiningStageClient {
     public CreateShiningStageClient(IEventBus modEventBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, CameraClientConfig.SPEC);
         modEventBus.addListener(IrisCameraRenderState::onClientSetup);
+        modEventBus.addListener(SpotlightModel::onModelBake);
+        modEventBus.addListener(StageLightModel::onModelBake);
         modEventBus.addListener(this::registerRenderers);
         modEventBus.addListener(this::registerMenuScreens);
         modEventBus.addListener(this::registerReloadListeners);

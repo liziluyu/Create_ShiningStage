@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "create_shining_stage:stage_casing"
+    },
+    "L": {
+      "item": "minecraft:spyglass"
+    },
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "T": {
+      "item": "create:electron_tube"
+    }
+  },
+  "pattern": [
+    " S ",
+    "LCT",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "create_shining_stage:camera"
+  }
+}

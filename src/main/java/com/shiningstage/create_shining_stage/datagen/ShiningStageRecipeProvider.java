@@ -71,10 +71,15 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
         spotlight(output);
         spotlightBlock(output);
         fillLight(output);
+        singleStageLight(output);
+        twinStageLight(output);
         tripod(output);
         pole(output);
         microphone(output);
         speaker(output);
+        camera(output);
+        monitor(output);
+        setTopBox(output);
         truss(output);
         stageCasing(output);
         positionZero(output);
@@ -124,6 +129,32 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .pattern(" A ")
             .unlockedBy("has_sturdy_sheet", has(AllItems.STURDY_SHEET))
             .save(output, id("crafting/fill_light"));
+    }
+
+    private void singleStageLight(RecipeOutput output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.SINGLE_STAGE_LIGHT_ITEM.get())
+            .define('G', Items.GLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("G")
+            .pattern("T")
+            .pattern("C")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/single_stage_light"));
+    }
+
+    /** Two lamp faces joined by the stage casing for a paired decorative fixture. */
+    private void twinStageLight(RecipeOutput output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.TWIN_STAGE_LIGHT_ITEM.get())
+            .define('G', Items.GLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("G G")
+            .pattern("TCT")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/twin_stage_light"));
     }
 
     /** Three sheets for the legs and plate, andesite alloy for the joint. Two per craft: a spotlight stands on a stack. */
@@ -181,6 +212,50 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .unlockedBy("has_sturdy_sheet", has(AllItems.STURDY_SHEET))
             .unlockedBy("has_note_block", has(Items.NOTE_BLOCK))
             .save(output, id("crafting/speaker"));
+    }
+
+    /** The spyglass lens and electron tube sit at opposite ends of the camera body. */
+    private void camera(RecipeOutput output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.CAMERA_ITEM.get())
+            .define('S', AllItems.STURDY_SHEET)
+            .define('L', Items.SPYGLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern(" S ")
+            .pattern("LCT")
+            .pattern(" S ")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/camera"));
+    }
+
+    /** One batch supplies all four panels of a 2x2 screen. */
+    private void monitor(RecipeOutput output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.MONITOR_ITEM.get(), 4)
+            .define('S', AllItems.STURDY_SHEET)
+            .define('G', Items.GLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("GGG")
+            .pattern("STS")
+            .pattern(" C ")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/monitor"));
+    }
+
+    private void setTopBox(RecipeOutput output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.SET_TOP_BOX_ITEM.get())
+            .define('I', Items.IRON_NUGGET)
+            .define('S', AllItems.STURDY_SHEET)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("I I")
+            .pattern("STS")
+            .pattern(" C ")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/set_top_box"));
     }
 
     /** Framing gets built in walls, so it comes four at a time; andesite alloy is the lattice, sheets the plates. */

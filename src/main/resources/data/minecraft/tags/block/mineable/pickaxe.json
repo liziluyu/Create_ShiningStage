@@ -3,6 +3,9 @@
   "values": [
     "create_shining_stage:pole",
     "create_shining_stage:camera",
-    "create_shining_stage:monitor"
+    "create_shining_stage:monitor",
+    "create_shining_stage:set_top_box",
+    "create_shining_stage:single_stage_light",
+    "create_shining_stage:twin_stage_light"
   ]
 }

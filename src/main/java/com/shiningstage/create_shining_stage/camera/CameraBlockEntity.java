@@ -20,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Stable identity for a camera, retained when Create or Sable captures the block entity. */
@@ -88,6 +89,11 @@ public class CameraBlockEntity extends SmartBlockEntity {
             range.value = CameraRange.clamp(range.getValue());
             CLIENT_CAMERAS.add(this);
         } else {
+            // Older saves and assembled structures may load without a neighbor update.
+            BlockState state = getBlockState();
+            BlockState mounted = CameraBlock.withMount(state, level.getBlockState(worldPosition.below()));
+            if (mounted != state && level.getBlockEntity(worldPosition) == this)
+                level.setBlock(worldPosition, mounted, Block.UPDATE_CLIENTS);
             ensureCameraId();
             SERVER_CAMERAS.add(this);
         }
