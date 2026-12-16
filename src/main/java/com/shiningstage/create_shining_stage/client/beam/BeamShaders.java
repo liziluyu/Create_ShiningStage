@@ -13,6 +13,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class BeamShaders {
     private static ShaderInstance beam;
     private static ShaderInstance coldSpark;
+    private static ShaderInstance monitor;
     private BeamShaders() {}
     @SubscribeEvent
     public static void registerShaders(RegisterShadersEvent event) throws IOException {
@@ -22,7 +23,11 @@ public final class BeamShaders {
         event.registerShader(new BeamShaderInstance(event.getResourceProvider(),
                 new ResourceLocation("create_shining_stage", "cold_spark"),
                 DefaultVertexFormat.POSITION_TEX_COLOR), shader -> coldSpark = shader);
+        event.registerShader(new BeamShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath("create_shining_stage", "monitor"),
+                DefaultVertexFormat.POSITION_TEX_COLOR), shader -> monitor = shader);
     }
+    public static ShaderInstance monitor() { return monitor; }
     public static ShaderInstance beam() { return beam; }
     public static ShaderInstance coldSpark() { return coldSpark; }
 }

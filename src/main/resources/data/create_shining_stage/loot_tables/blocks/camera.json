@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:block",
+  "pools": [{ "rolls": 1.0, "entries": [{ "type": "minecraft:item", "name": "create_shining_stage:camera" }],
+    "conditions": [{ "condition": "minecraft:survives_explosion" }] }]
+}

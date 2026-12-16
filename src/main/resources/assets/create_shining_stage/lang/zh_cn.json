@@ -52,5 +52,15 @@
   "tooltip.create_shining_stage.position_zero.2": "空手右击取回；额外可存物品由服务器配置。",
   "tooltip.create_shining_stage.cold_spark_fuel.1": "放入冷焰火机的燃料槽，或从水平侧面自动输入。",
   "tooltip.create_shining_stage.cold_spark_fuel.2": "每次成功喷射消耗一份。",
-  "tooltip.create_shining_stage.truss_facade.1": "右击 AE2 线缆，将桁架面板安装在所选侧面。"
+  "tooltip.create_shining_stage.truss_facade.1": "右击 AE2 线缆，将桁架面板安装在所选侧面。",
+  "block.create_shining_stage.camera": "摄像机",
+  "block.create_shining_stage.monitor": "显示器",
+  "block.create_shining_stage.camera.bound": "摄像机已绑定到全部所选显示器",
+  "block.create_shining_stage.camera.range": "录制距离（0关闭）",
+  "block.create_shining_stage.camera.select_target": "请先手持摄像机右键显示器，再放置摄像机。",
+  "block.create_shining_stage.camera.bind_failed": "所选显示器不可用；请在同一维度选择已加载的显示器。",
+  "block.create_shining_stage.monitor.selected": "已选择 %s 组显示器；再次点击可取消。",
+  "block.create_shining_stage.monitor.selection_limit": "最多选择 %s 组显示器，请先取消部分选择。",
+  "block.create_shining_stage.monitor.unloaded": "显示器周围区块尚未加载，请等待屏幕组完整加载后再选择。",
+  "item.create_shining_stage.camera.tooltip": "右键选择多组显示器，再次点击取消；潜行右键空气清空选择，放置后绑定全部目标。"
 }

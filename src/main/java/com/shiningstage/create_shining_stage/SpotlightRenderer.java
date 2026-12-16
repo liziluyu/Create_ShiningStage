@@ -33,7 +33,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
-/** Beam BER retained as a compatibility stub; the independent AFTER_PARTICLES pass owns drawing. */
+/** The BER is a compatibility stub. Each view draws its beams in a separate pass. */
 @Mod.EventBusSubscriber(modid = CreateShiningStage.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEntity> {
     // Obstacle changes may stay stale for up to five normal client ticks; power and beam settings invalidate immediately.
@@ -57,14 +57,16 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
 
     @SubscribeEvent
     public static void afterParticles(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || !BeamReady.ready()) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        renderBeams(event.getCamera(), event.getPartialTick(), event.getPoseStack(), event.getFrustum(),
+                Minecraft.getInstance().renderBuffers().bufferSource());
+    }
+
+    public static void renderBeams(Camera camera, float partial, PoseStack pose, Frustum frustum,
+                                   MultiBufferSource.BufferSource buffers) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null) return;
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-        Camera camera = event.getCamera();
+        if (minecraft.level == null || !BeamReady.ready()) return;
         Vec3 cameraPos = camera.getPosition();
-        float partial = event.getPartialTick();
-        Frustum frustum = event.getFrustum();
         for (SpotlightBlockEntity fixture : ClientStageLighting.trackedFixtures()) {
             if (fixture instanceof FillLightBlockEntity || fixture.isRemoved() || fixture.getLevel() != minecraft.level) continue;
             BlockPos pos = fixture.getBlockPos();
@@ -81,7 +83,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
             Vec3 frameY = direction.cross(frameX).normalize();
             draw(minecraft.level, state, pos, Vec3.atCenterOf(pos), direction, fixture.getRange(),
                     fixture.getLaserColor(), fixture.getLevel().getBestNeighborSignal(pos), cameraPos,
-                    event.getPoseStack(), buffers, frustum, fixture, beamFrame(frameX, frameY, direction));
+                    pose, buffers, frustum, fixture, beamFrame(frameX, frameY, direction));
         }
         for (var entity : minecraft.level.entitiesForRendering()) {
             if (!(entity instanceof AbstractContraptionEntity contraptionEntity) || entity.isRemoved()) continue;
@@ -105,7 +107,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                 Matrix4f frame = beamFrame(worldX, worldY, normal);
                 draw(minecraft.level, state,
                         BlockPos.containing(localCenterToWorldCenter(contraptionEntity, localCenter, partial)), origin, normal, range, color, CONTRAPTION_SIGNAL,
-                        cameraPos, event.getPoseStack(), buffers, frustum, null, frame);
+                        cameraPos, pose, buffers, frustum, null, frame);
             }
         }
         buffers.endBatch(BeamRenderTypes.BEAM);

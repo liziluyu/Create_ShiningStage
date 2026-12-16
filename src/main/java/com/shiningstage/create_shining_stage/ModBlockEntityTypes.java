@@ -5,6 +5,8 @@ import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.registries.DeferredRegister;
+import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
+import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
 
 public class ModBlockEntityTypes {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
@@ -35,4 +37,12 @@ public class ModBlockEntityTypes {
     public static final Supplier<BlockEntityType<PositionZeroBlockEntity>> POSITION_ZERO =
         BLOCK_ENTITIES.register("position_zero",
             () -> BlockEntityType.Builder.of(PositionZeroBlockEntity::new, ModBlocks.POSITION_ZERO.get()).build(null));
+
+    public static final Supplier<BlockEntityType<CameraBlockEntity>> CAMERA =
+        BLOCK_ENTITIES.register("camera",
+            () -> BlockEntityType.Builder.of(CameraBlockEntity::new, ModBlocks.CAMERA.get()).build(null));
+
+    public static final Supplier<BlockEntityType<MonitorBlockEntity>> MONITOR =
+        BLOCK_ENTITIES.register("monitor",
+            () -> BlockEntityType.Builder.of(MonitorBlockEntity::new, ModBlocks.MONITOR.get()).build(null));
 }

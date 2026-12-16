@@ -1,6 +1,7 @@
 package com.shiningstage.create_shining_stage.client.beam;
 
 import com.shiningstage.create_shining_stage.CreateShiningStage;
+import com.shiningstage.create_shining_stage.camera.ClientCameraFeeds;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraftforge.fml.ModList;
 
@@ -12,7 +13,9 @@ final class OculusCompat {
     }
 
     static void apply(BeamShaderInstance shader) {
-        if (!ModList.get().isLoaded("oculus")) {
+        // The feed already owns its color and depth targets. Never route it into the player view.
+        if (ClientCameraFeeds.isRenderingCamera()) return;
+        if (!ModList.get().isLoaded("oculus") && !ModList.get().isLoaded("iris")) {
             return;
         }
         try {

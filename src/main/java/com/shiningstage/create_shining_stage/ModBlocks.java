@@ -4,6 +4,9 @@ import java.util.function.Supplier;
 
 import com.simibubi.create.content.kinetics.simpleRelays.encased.EncasedCogwheelBlock;
 import com.simibubi.create.content.kinetics.simpleRelays.encased.EncasedShaftBlock;
+import com.shiningstage.create_shining_stage.camera.CameraBlock;
+import com.shiningstage.create_shining_stage.camera.CameraBlockItem;
+import com.shiningstage.create_shining_stage.monitor.MonitorBlock;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.BlockItem;
@@ -70,6 +73,18 @@ public class ModBlocks {
 
     public static final Supplier<BlockItem> SPEAKER_ITEM =
         ITEMS.register("speaker", () -> new BlockItem(SPEAKER.get(), new Item.Properties()));
+
+    public static final Supplier<CameraBlock> CAMERA =
+        BLOCKS.register("camera", () -> new CameraBlock(BlockBehaviour.Properties.of()
+            .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
+    public static final Supplier<BlockItem> CAMERA_ITEM =
+        ITEMS.register("camera", () -> new CameraBlockItem(CAMERA.get(), new Item.Properties()));
+
+    public static final Supplier<MonitorBlock> MONITOR =
+        BLOCKS.register("monitor", () -> new MonitorBlock(BlockBehaviour.Properties.of()
+            .strength(3.5f).sound(SoundType.METAL).noOcclusion()));
+    public static final Supplier<BlockItem> MONITOR_ITEM =
+        ITEMS.register("monitor", () -> new BlockItem(MONITOR.get(), new Item.Properties()));
 
     public static final Supplier<TrussBlock> TRUSS =
         BLOCKS.register("truss", () -> new TrussBlock(BlockBehaviour.Properties.of()

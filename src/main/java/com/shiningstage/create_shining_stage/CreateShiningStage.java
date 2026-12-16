@@ -1,7 +1,14 @@
 package com.shiningstage.create_shining_stage;
 
 import com.mojang.logging.LogUtils;
+import com.shiningstage.create_shining_stage.camera.CameraBlock;
+import com.shiningstage.create_shining_stage.camera.CameraClientConfig;
+import com.shiningstage.create_shining_stage.camera.CameraEntityTracking;
+import com.shiningstage.create_shining_stage.camera.CameraViewing;
+import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
 import com.shiningstage.create_shining_stage.compat.LimitlessConcertCompat;
+import com.shiningstage.create_shining_stage.monitor.MonitorMovingInteractionBehaviour;
+import com.shiningstage.create_shining_stage.monitor.MonitorTopologyLifecycle;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.data.event.GatherDataEvent;
@@ -38,6 +45,18 @@ public final class CreateShiningStage {
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkLoad);
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkUnload);
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkLoad);
+        MinecraftForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkUnload);
+        MinecraftForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(ContraptionEndpointIndex::onEntityJoin);
+        MinecraftForge.EVENT_BUS.addListener(ContraptionEndpointIndex::onEntityLeave);
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, CameraBlock::validatePlacement);
+        MinecraftForge.EVENT_BUS.addListener(CameraEntityTracking::onEntityLeave);
+        MinecraftForge.EVENT_BUS.addListener(CameraViewing::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(CameraViewing::onLogout);
+        MinecraftForge.EVENT_BUS.addListener(CameraViewing::onChangedDimension);
+        MinecraftForge.EVENT_BUS.addListener(CameraViewing::onClone);
+        MinecraftForge.EVENT_BUS.addListener(CameraViewing::onServerStopping);
         MinecraftForge.EVENT_BUS.addListener(PositionZeroItemPolicy::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(StageLightingSettings::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.ServerTickEvent event) -> {
@@ -56,6 +75,7 @@ public final class CreateShiningStage {
             LimitlessConcertCompat.clearAll();
         });
         context.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        context.registerConfig(ModConfig.Type.CLIENT, CameraClientConfig.SPEC);
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
@@ -64,6 +84,8 @@ public final class CreateShiningStage {
             TrussBlock.addValidBlocks();
             MovementBehaviour.REGISTRY.register(ModBlocks.MICROPHONE.get(), new MicrophoneMovementBehaviour());
             MovementBehaviour.REGISTRY.register(ModBlocks.SPEAKER.get(), new SpeakerMovementBehaviour());
+            com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour.REGISTRY
+                .register(ModBlocks.MONITOR.get(), new MonitorMovingInteractionBehaviour());
         });
         LOGGER.info("Create Shining Stage loaded on Forge 1.20.1");
     }

@@ -1,0 +1,55 @@
+package com.shiningstage.create_shining_stage.mixin.camera;
+
+import java.util.List;
+
+import com.shiningstage.create_shining_stage.camera.CameraChunkSubscriptions;
+import com.shiningstage.create_shining_stage.camera.CameraEntityTracking;
+
+import net.minecraft.server.level.ChunkMap;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+
+/** Adds camera viewers to the same recipient list used for block, light, and block-entity deltas. */
+@Mixin(ChunkMap.class)
+public abstract class CameraChunkMapMixin implements CameraEntityTracking.Registry {
+    @Accessor("level") protected abstract ServerLevel createShiningStage$level();
+    @Accessor("entityMap") protected abstract Int2ObjectMap<?> createShiningStage$entityMap();
+    @Override @Accessor("viewDistance") public abstract int createShiningStage$viewDistance();
+
+    @Override
+    public void refreshCameraViewer(ServerPlayer player) {
+        for (Object tracked : createShiningStage$entityMap().values()) ((CameraEntityTracking.Tracked) tracked).refreshCameraViewer(player);
+    }
+
+    @Override
+    public boolean refreshCameraEntity(ServerPlayer player, int id) {
+        Object tracked = createShiningStage$entityMap().get(id);
+        if (!(tracked instanceof CameraEntityTracking.Tracked cameraEntity)) return false;
+        cameraEntity.refreshCameraViewer(player);
+        return true;
+    }
+
+    @Inject(method = "getPlayers(Lnet/minecraft/world/level/ChunkPos;Z)Ljava/util/List;", at = @At("RETURN"), cancellable = true)
+    private void createShiningStage$addCameraViewers(ChunkPos pos, boolean boundaryOnly,
+            CallbackInfoReturnable<List<ServerPlayer>> cir) {
+        List<ServerPlayer> nativeViewers = cir.getReturnValue();
+        List<ServerPlayer> remoteViewers = CameraChunkSubscriptions.viewers(createShiningStage$level(), pos.x, pos.z);
+        if (remoteViewers.isEmpty()) return;
+
+        java.util.ArrayList<ServerPlayer> union = new java.util.ArrayList<>(nativeViewers);
+        for (ServerPlayer remote : remoteViewers) {
+            if (!nativeViewers.contains(remote)) union.add(remote);
+        }
+        cir.setReturnValue(List.copyOf(union));
+    }
+
+}

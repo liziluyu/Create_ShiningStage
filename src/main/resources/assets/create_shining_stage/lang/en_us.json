@@ -52,5 +52,15 @@
   "tooltip.create_shining_stage.position_zero.2": "Right-click empty-handed to retrieve; extra items are server-set.",
   "tooltip.create_shining_stage.cold_spark_fuel.1": "Load into a cold spark machine, manually or from its sides.",
   "tooltip.create_shining_stage.cold_spark_fuel.2": "One fuel is consumed per successful spray.",
-  "tooltip.create_shining_stage.truss_facade.1": "Right-click an AE2 cable to add a truss facade on that side."
+  "tooltip.create_shining_stage.truss_facade.1": "Right-click an AE2 cable to add a truss facade on that side.",
+  "block.create_shining_stage.camera": "Camera",
+  "block.create_shining_stage.monitor": "Monitor",
+  "block.create_shining_stage.camera.bound": "Camera bound to all selected monitors",
+  "block.create_shining_stage.camera.range": "Recording Distance (0 = Off)",
+  "block.create_shining_stage.camera.select_target": "Right-click a monitor with the camera first, then place it.",
+  "block.create_shining_stage.camera.bind_failed": "The selected monitor is unavailable. Select a loaded monitor in this dimension.",
+  "block.create_shining_stage.monitor.selected": "%s monitor groups selected; click again to deselect.",
+  "block.create_shining_stage.monitor.selection_limit": "Select up to %s monitor groups. Deselect some groups first.",
+  "block.create_shining_stage.monitor.unloaded": "Nearby monitor chunks are unavailable. Wait for the full wall to load before selecting it.",
+  "item.create_shining_stage.camera.tooltip": "Right-click to select monitor groups; click again to deselect. Sneak-right-click air to clear. Place the camera to bind them all."
 }

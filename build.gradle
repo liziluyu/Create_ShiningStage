@@ -31,6 +31,31 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+// Forge's userdev locator excludes legacyClassPath entries from mod discovery.
+// Give the client its own local Maven root, outside the shared run/mods directory.
+def clientMods = [
+    "maven.modrinth:oculus:${oculus_version}",
+    "maven.modrinth:embeddium:${embeddium_version}",
+    "mezz.jei:jei-${minecraft_version}-forge:${jei_version}",
+    "maven.modrinth:jade:${jade_version}"
+]
+def clientModsEnabled = providers.gradleProperty('enable_client_mods').get().toBoolean()
+if (clientModsEnabled) {
+    def stageClientMods = tasks.register('stageClientMods', Copy) {
+        from configurations.clientRuntime
+        into layout.buildDirectory.dir('client-mods')
+        eachFile { entry ->
+            def artifact = configurations.clientRuntime.resolvedConfiguration.resolvedArtifacts.find { it.file == entry.file }
+            def name = artifact.name
+            entry.path = "local/client/${name}/dev/${name}-dev.jar"
+        }
+    }
+    // IDEA uses the compile-only preparation task and skips prepareRunClient.
+    tasks.matching { it.name in ['prepareRunClient', 'prepareRunClientCompile', 'genIntellijRuns'] }.configureEach {
+        dependsOn stageClientMods
+    }
+}
+
 version = mod_version
 group = mod_group_id
 
@@ -114,11 +139,9 @@ minecraft {
         client {
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             property 'forge.enabledGameTestNamespaces', mod_id
-            if (providers.gradleProperty('enable_client_mods').get().toBoolean()) {
-                // ForgeGradle appends these tokens to its normal classpaths, including IDE runs.
-                // Keep shader mods and client tools out of server/datagen runtimeClasspath.
-                lazyToken('minecraft_classpath') { configurations.clientRuntime.asPath }
-                lazyToken('runtime_classpath') { configurations.clientRuntime.asPath }
+            if (clientModsEnabled) {
+                args '--fml.mavenRoots', '../build/client-mods',
+                    '--fml.mods', clientMods.collect { "local.client:${it.split(':')[1]}:dev" }.join(',')
             }
         }
 
@@ -185,6 +208,7 @@ dependencies {
     mixinProcessor 'org.ow2.asm:asm:9.7'
     mixinProcessor 'org.ow2.asm:asm-tree:9.7'
     mixinProcessor 'org.ow2.asm:asm-commons:9.7'
+    mixinProcessor 'org.ow2.asm:asm-util:9.7.1'
     // Specify the version of Minecraft to use.
     // Any artifact can be supplied so long as it has a "userdev" classifier artifact and is a compatible patcher artifact.
     // The "userdev" classifier will be requested and setup by ForgeGradle.
@@ -206,10 +230,7 @@ dependencies {
     localRuntime fg.deobf("maven.modrinth:ae2:${ae2_version}")
     localRuntime fg.deobf("maven.modrinth:guideme:${guideme_version}")
 
-    clientRuntime fg.deobf("maven.modrinth:oculus:${oculus_version}")
-    clientRuntime fg.deobf("maven.modrinth:embeddium:${embeddium_version}")
-    clientRuntime fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
-    clientRuntime fg.deobf("maven.modrinth:jade:${jade_version}")
+    clientMods.each { coordinate -> clientRuntime fg.deobf(coordinate.toString()) }
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

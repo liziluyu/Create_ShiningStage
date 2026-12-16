@@ -7,12 +7,27 @@
   "mixins": [
     "BlockEntityTypeAccessor",
     "LimitlessConcertNoteMixin",
-    "LimitlessConcertVolumeMixin"
+    "LimitlessConcertVolumeMixin",
+    "camera.CameraChunkMapMixin",
+    "camera.ChunkMapTrackedEntityMixin",
+    "camera.ContraptionUpdateTagsMixin",
+    "camera.ContraptionMonitorIndexMixin",
+    "camera.AbstractContraptionSetBlockMixin",
+    "camera.CameraCloneMixin"
   ],
   "client": [
     "ClientBlockLightEngineMixin",
     "ClientLightEngineMixin",
-    "ContraptionMixin"
+    "ContraptionMixin",
+    "camera.CameraGameRendererMixin",
+    "camera.CameraLevelRendererMixin",
+    "camera.CameraLightTextureMixin",
+    "camera.CameraMinecraftMixin",
+    "camera.CameraContraptionRendererMixin",
+    "camera.ClientChunkCacheMixin",
+    "camera.CameraClientPacketMixin",
+    "camera.ClientChunkStorageMixin",
+    "camera.ClientLevelChunkRetentionMixin"
   ],
   "injectors": {"defaultRequire": 1}
 }
