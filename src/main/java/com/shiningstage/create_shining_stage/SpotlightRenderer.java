@@ -180,7 +180,9 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                 : cachedFixedLength(level, fixedFixture, owner, origin, end, normal, range);
         if (length <= 0.1f) return;
 
-        float span = length;
+        // Keep the same clipped beam endpoint while moving its near face back to the recessed lens.
+        float recess = state.getBlock() instanceof SpotlightBlockFacing ? 3f / 16f : 0f;
+        float span = length + recess;
         float fadeStart = Math.max(0f, span - END_FADE);
         float midHalf = TOP_HALF + fadeStart * HALF_ANGLE_TAN * (1f - control);
         float bottomHalf = TOP_HALF + span * HALF_ANGLE_TAN * (1f - control);
@@ -190,6 +192,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         pose.pushPose();
         pose.translate(origin.x - camera.x, origin.y - camera.y, origin.z - camera.z);
         pose.mulPoseMatrix(frame);
+        if (recess != 0) pose.translate(0, 0, -recess);
         Matrix4f mat = pose.last().pose();
         VertexConsumer vc = buffers.getBuffer(BeamRenderTypes.BEAM);
         for (int[] side : SIDES) {

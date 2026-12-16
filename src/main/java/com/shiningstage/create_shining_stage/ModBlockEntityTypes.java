@@ -7,14 +7,20 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.registries.DeferredRegister;
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
 import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 
 public class ModBlockEntityTypes {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, CreateShiningStage.MOD_ID);
 
+    public static final Supplier<BlockEntityType<SetTopBoxBlockEntity>> SET_TOP_BOX =
+        BLOCK_ENTITIES.register("set_top_box",
+            () -> BlockEntityType.Builder.of(SetTopBoxBlockEntity::new, ModBlocks.SET_TOP_BOX.get()).build(null));
+
     public static final Supplier<BlockEntityType<SpotlightBlockEntity>> SPOTLIGHT =
         BLOCK_ENTITIES.register("spotlight",
-            () -> BlockEntityType.Builder.of(SpotlightBlockEntity::new, ModBlocks.SPOTLIGHT.get()).build(null));
+            () -> BlockEntityType.Builder.of(SpotlightBlockEntity::new,
+                ModBlocks.SPOTLIGHT.get(), ModBlocks.SPOTLIGHT_BLOCK.get()).build(null));
 
     public static final Supplier<BlockEntityType<FillLightBlockEntity>> FILL_LIGHT =
         BLOCK_ENTITIES.register("fill_light",

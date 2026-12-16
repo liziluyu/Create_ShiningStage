@@ -11,6 +11,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -42,6 +43,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
     /** Four 22.5-degree steps within each of the existing quarter turns; old states default to 0. */
     public static final IntegerProperty ROTATION = IntegerProperty.create("rotation", 0, 3);
     public static final float ROTATION_STEP = 22.5f;
+    private final boolean facingOnly;
 
     /**
      * Outline/collision shapes, taken from the largest element of each model family
@@ -66,10 +68,22 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
     private static final VoxelShape SUPPORT_TAIL_DOWN = Block.box(0, 0, 0, 16, 8, 16);
     private static final VoxelShape SUPPORT_TAIL_UP = Block.box(0, 8, 0, 16, 16, 16);
 
+    static int dyeColor(DyeColor dye) {
+        float[] rgb = dye.getTextureDiffuseColors();
+        return ((int) (rgb[0] * 255) << 16) | ((int) (rgb[1] * 255) << 8) | (int) (rgb[2] * 255);
+    }
+
     public SpotlightBlock(Properties properties) {
+        this(properties, false);
+    }
+
+    protected SpotlightBlock(Properties properties, boolean facingOnly) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH)
-            .setValue(MOUNT, MountType.GROUND).setValue(MODEL_FACING, Direction.NORTH).setValue(ROTATION, 0));
+        this.facingOnly = facingOnly;
+        BlockState defaultState = stateDefinition.any().setValue(FACING, Direction.NORTH);
+        if (!facingOnly) defaultState = defaultState.setValue(MOUNT, MountType.GROUND)
+            .setValue(MODEL_FACING, Direction.NORTH).setValue(ROTATION, 0);
+        registerDefaultState(defaultState);
     }
 
     @Override
@@ -79,6 +93,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
+        if (facingOnly) return defaultBlockState().setValue(FACING, context.getNearestLookingDirection().getOpposite());
         MountType mount = mountFor(context);
         Direction beam = context.getNearestLookingDirection().getOpposite();
         Direction modelFacing = context.getHorizontalDirection().getOpposite();
@@ -124,6 +139,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
 
     @Override
     public BlockState getRotatedBlockState(BlockState state, Direction targetedFace) {
+        if (facingOnly) return IWrenchable.super.getRotatedBlockState(state, targetedFace);
         int rotation = state.getValue(ROTATION) + 1;
         if (rotation < 4) {
             return state.setValue(ROTATION, rotation);
@@ -147,8 +163,8 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
 
     @Override
     public BlockState rotate(BlockState state, Rotation rotation) {
-        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
-            .setValue(MODEL_FACING, rotation.rotate(state.getValue(MODEL_FACING)));
+        BlockState rotated = state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        return state.hasProperty(MODEL_FACING) ? rotated.setValue(MODEL_FACING, rotation.rotate(state.getValue(MODEL_FACING))) : rotated;
     }
 
     private static boolean isSideMounted(BlockState state) {
@@ -168,6 +184,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
 
     /** Shared by the housing, beam, client light sources and range value box. */
     public static Vec3 rotateVector(BlockState state, Vec3 vector) {
+        if (!state.hasProperty(ROTATION)) return vector;
         Vec3 axis = rotationAxis(state);
         double angle = rotationRadians(state);
         double cos = Math.cos(angle);
@@ -176,6 +193,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
     }
 
     public static Quaternionf modelRotation(BlockState state) {
+        if (!state.hasProperty(ROTATION)) return new Quaternionf();
         Vec3 axis = rotationAxis(state);
         return new Quaternionf().rotationAxis(rotationRadians(state), (float) axis.x, (float) axis.y, (float) axis.z);
     }
@@ -191,6 +209,10 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
      */
     public static Vec3 beamFrameX(BlockState state) {
         Direction facing = state.getValue(FACING);
+        if (!state.hasProperty(MODEL_FACING)) {
+            Direction tangent = facing.getAxis().isVertical() ? Direction.EAST : facing.getClockWise();
+            return Vec3.atLowerCornerOf(tangent.getNormal());
+        }
         Direction tangent = isSideMounted(state) || facing.getAxis().isVertical()
             ? state.getValue(MODEL_FACING).getClockWise()
             : facing.getClockWise();
@@ -217,6 +239,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
     }
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (facingOnly) return Shapes.block();
         VoxelShape shape = switch (state.getValue(FACING)) {
             case UP -> SHAPE_UP;
             case DOWN -> SHAPE_DOWN;
@@ -246,6 +269,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
     }
     @Override
     public VoxelShape getBlockSupportShape(BlockState state, BlockGetter level, BlockPos pos) {
+        if (facingOnly) return Shapes.block();
         if (state.getValue(ROTATION) != 0 && (isSideMounted(state) || state.getValue(FACING).getAxis().isHorizontal())) {
             return Shapes.empty(); // an angled tail no longer lies on a whole block face
         }
@@ -272,9 +296,7 @@ public class SpotlightBlock extends DirectionalBlock implements IBE<SpotlightBlo
         if (level.getBlockEntity(pos) instanceof SpotlightBlockEntity be) {
             int color = -1;
             if (stack.getItem() instanceof DyeItem dye) {
-                float[] rgb = dye.getDyeColor().getTextureDiffuseColors();
-                color = ((int) (rgb[0] * 255) << 16) | ((int) (rgb[1] * 255) << 8)
-                    | (int) (rgb[2] * 255);
+                color = dyeColor(dye.getDyeColor());
             } else if (stack.is(Items.AMETHYST_SHARD)) {
                 color = SpotlightBlockEntity.DEFAULT_COLOR;
             }

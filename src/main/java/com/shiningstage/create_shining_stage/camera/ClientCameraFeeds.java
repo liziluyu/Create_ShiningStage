@@ -20,6 +20,11 @@ import com.shiningstage.create_shining_stage.monitor.MonitorBindingOutliner;
 import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
 import com.shiningstage.create_shining_stage.monitor.MonitorRenderTypes;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
+import com.shiningstage.create_shining_stage.monitor.MonitorResolution;
+import com.shiningstage.create_shining_stage.monitor.MonitorResolution.AllocationSize;
+import com.shiningstage.create_shining_stage.monitor.MonitorResolution.Target;
+import com.shiningstage.create_shining_stage.set_top_box.VideoClient;
+import static com.shiningstage.create_shining_stage.monitor.MonitorResolution.pixelSize;
 
 import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
 
@@ -39,11 +44,7 @@ import org.slf4j.Logger;
 
 /** Client-owned camera images. Servers only store monitor bindings, never images or render targets. */
 public final class ClientCameraFeeds {
-    public static final int PIXELS_PER_BLOCK = 64;
     public static final int FRAMES_PER_SECOND = 20;
-    // Two color/depth targets per feed: 8M pixels reserve about 128 MiB in total.
-    private static final long MAX_TARGET_PIXELS = 8L * 1024 * 1024;
-    private static final int MAX_FEEDS = 8;
     private static final long FRAME_INTERVAL_NS = 1_000_000_000L / FRAMES_PER_SECOND;
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -104,6 +105,9 @@ public final class ClientCameraFeeds {
             return null;
         }
         var cameraId = wall.cameraId(monitor.getLevel());
+        if (wall.isVideoSource(monitor.getLevel())) {
+            return VideoClient.request(monitor, wall, cameraId, monitorDistanceSquared, !isRenderingCamera());
+        }
         CameraSourceKey sourceKey = new CameraSourceKey(source.pos().immutable(), cameraId);
         FeedKey key = new FeedKey(sourceKey, pixelSize(wall.width(), wall.height()),
             pixelSize(wall.height(), wall.width()));
@@ -125,6 +129,7 @@ public final class ClientCameraFeeds {
 
     /** A stopped, known camera renders black; missing or unbound cameras retain the unavailable tint. */
     public static boolean isStopped(MonitorBlockEntity monitor, MonitorWall.Wall wall) {
+        if (wall.isVideoSource(monitor.getLevel())) return true;
         GlobalPos source = wall.camera(monitor.getLevel());
         if (source == null || level == null || !source.dimension().equals(level.dimension())) return false;
         ClientCameraSources.CameraPose pose = resolveSource(new CameraSourceKey(source.pos().immutable(),
@@ -178,7 +183,8 @@ public final class ClientCameraFeeds {
         REQUESTED.removeAll(FAILED);
         List<CameraSourceKey> cameras = ClientCameraViewing.selectSources();
         ClientCameraTerrain.retainSources(cameras);
-        if (REQUESTED.isEmpty() && FEEDS.isEmpty()) return;
+        if (REQUESTED.isEmpty() && FEEDS.isEmpty() && !VideoClient.hasRenderWork()) return;
+        List<Target> combined = new ArrayList<>(VideoClient.select());
         List<FeedKey> active = new ArrayList<>();
         // Admit the same stable set as before (up to eight feeds), then divide the pixel
         // budget by requested area. Small, ordinary monitors get their full density first;
@@ -187,12 +193,16 @@ public final class ClientCameraFeeds {
             .filter(key -> key.width() > 0 && key.height() > 0)
             .sorted(Comparator.comparing((FeedKey key) -> !FEEDS.containsKey(key))
                 .thenComparingLong(key -> (long) key.width() * key.height()))
-            .limit(MAX_FEEDS).toList();
-        active.addAll(candidates);
+            .limit(MonitorResolution.MAX_FEEDS).toList();
+        combined.addAll(candidates);
+        combined.sort(Comparator.comparingLong(key -> (long) key.width() * key.height()));
+        if (combined.size() > MonitorResolution.MAX_FEEDS)
+            combined.subList(MonitorResolution.MAX_FEEDS, combined.size()).clear();
+        for (FeedKey candidate : candidates) if (combined.contains(candidate)) active.add(candidate);
         REQUESTED.clear();
 
         int maxTexture = RenderSystem.maxSupportedTextureSize();
-        Map<FeedKey, AllocationSize> allocations = allocateSizes(active, maxTexture);
+        Map<Target, AllocationSize> allocations = MonitorResolution.allocateSizes(combined, maxTexture);
         Iterator<Map.Entry<FeedKey, Feed>> iterator = FEEDS.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<FeedKey, Feed> entry = iterator.next();
@@ -206,6 +216,7 @@ public final class ClientCameraFeeds {
                 entry.getValue().resizeIfNeeded(size);
             }
         }
+        VideoClient.render(allocations);
         if (active.isEmpty() || minecraft.isPaused()) {
             return;
         }
@@ -244,7 +255,7 @@ public final class ClientCameraFeeds {
                     feed.free();
                     FAILED.add(key);
                     if (allocations.keySet().stream().noneMatch(other ->
-                            other.source().equals(key.source()) && !FAILED.contains(other))) {
+                            other instanceof FeedKey camera && camera.source().equals(key.source()) && !FAILED.contains(camera))) {
                         ClientCameraViewing.stopRenewing(key.source());
                     }
                     continue;
@@ -284,6 +295,7 @@ public final class ClientCameraFeeds {
         suspended = false;
         ClientCameraTerrain.release();
         CameraScene.reset();
+        VideoClient.reset();
         REQUESTED.clear();
         SOURCE_POSES.clear();
         LOCAL_SOURCES.clear();
@@ -294,51 +306,7 @@ public final class ClientCameraFeeds {
         level = null;
     }
 
-    /** A tiled wall loses eight pixels at each outside edge. Only screen_single uses a 56px square. */
-    public static int pixelSize(int blocks, int otherAxisBlocks) {
-        return blocks == 1 && otherAxisBlocks == 1 ? 56 : blocks * PIXELS_PER_BLOCK - 16;
-    }
-
-    public static int pixelOffset(int tile) {
-        return tile == 0 ? 0 : tile * PIXELS_PER_BLOCK - 8;
-    }
-
-    /**
-     * The budget counts allocated target pixels, not bytes: each pixel has color and depth
-     * attachments in both front/back targets (about 16 bytes total).
-     * Dimensions only change when the active request set
-     * or a request's logical dimensions change.
-     */
-    private static Map<FeedKey, AllocationSize> allocateSizes(List<FeedKey> active, int maxTexture) {
-        Map<FeedKey, AllocationSize> result = new HashMap<>();
-        long remaining = MAX_TARGET_PIXELS;
-        int remainingCount = active.size();
-        for (FeedKey key : active.stream()
-            .sorted(Comparator.comparingLong(key -> (long) key.width() * key.height())).toList()) {
-            long requestedArea = (long) key.width() * key.height();
-            long fairShare = remainingCount == 0 ? 0 : remaining / remainingCount;
-            long allowedArea = Math.min(requestedArea, fairShare);
-            double scale = Math.min(1.0, Math.sqrt((double) allowedArea / requestedArea));
-            scale = Math.min(scale, (double) maxTexture / key.width());
-            scale = Math.min(scale, (double) maxTexture / key.height());
-            int width = Math.max(1, (int) Math.floor(key.width() * scale));
-            int height = Math.max(1, (int) Math.floor(key.height() * scale));
-            while ((long) width * height > allowedArea || width > maxTexture || height > maxTexture) {
-                if (width >= height && width > 1) width--;
-                else if (height > 1) height--;
-                else break;
-            }
-            result.put(key, new AllocationSize(width, height));
-            remaining -= (long) width * height;
-            remainingCount--;
-        }
-        return result;
-    }
-
-    private record AllocationSize(int width, int height) {
-    }
-
-    private record FeedKey(CameraSourceKey source, int width, int height) {
+    private record FeedKey(CameraSourceKey source, int width, int height) implements Target {
     }
 
     private static final class Feed {

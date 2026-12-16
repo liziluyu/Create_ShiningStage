@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 
 import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
@@ -19,6 +20,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.InteractionHand;
@@ -128,13 +130,19 @@ public class MonitorBlock extends HorizontalDirectionalBlock implements IBE<Moni
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         ItemStack stack = player.getItemInHand(hand);
+        if (stack.isEmpty() && level.getBlockEntity(pos) instanceof MonitorBlockEntity monitor
+            && monitor.isVideoSource()) {
+            if (player instanceof ServerPlayer server && monitor.getMonitorId() != null)
+                VideoNetwork.inspect(server, monitor.getMonitorId());
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
         IPlacementHelper helper = PlacementHelpers.get(PLACEMENT_HELPER);
         if (!player.isShiftKeyDown() && player.mayBuild() && helper.matchesItem(stack)) {
             helper.getOffset(player, level, state, pos, hit)
                 .placeInWorld(level, (BlockItem) stack.getItem(), player, hand, hit);
             return InteractionResult.SUCCESS;
         }
-        if (!stack.is(ModBlocks.CAMERA_ITEM.get())) {
+        if (!stack.is(ModBlocks.CAMERA_ITEM.get()) && !stack.is(ModBlocks.SET_TOP_BOX_ITEM.get())) {
             return InteractionResult.PASS;
         }
         if (!level.isClientSide) {

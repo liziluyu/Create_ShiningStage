@@ -4,6 +4,8 @@ package com.shiningstage.create_shining_stage;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllItems;
 import com.simibubi.create.api.data.recipe.MechanicalCraftingRecipeBuilder;
+import com.simibubi.create.content.processing.recipe.ProcessingRecipeBuilder;
+import com.simibubi.create.content.kinetics.deployer.ManualApplicationRecipe;
 
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.recipes.RecipeCategory;
@@ -62,15 +64,89 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
     @Override
     protected void buildRecipes(Consumer<FinishedRecipe> output) {
         spotlight(output);
+        spotlightBlock(output);
         fillLight(output);
+        singleStageLight(output);
+        twinStageLight(output);
         tripod(output);
         pole(output);
         microphone(output);
         speaker(output);
+        camera(output);
+        monitor(output);
+        setTopBox(output);
         truss(output);
+        stageCasing(output);
         positionZero(output);
         coldSparkMachine(output);
         coldSparkFuel(output);
+    }
+
+    private void singleStageLight(Consumer<FinishedRecipe> output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.SINGLE_STAGE_LIGHT_ITEM.get())
+            .define('G', Items.GLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("G")
+            .pattern("T")
+            .pattern("C")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/single_stage_light"));
+    }
+
+    private void twinStageLight(Consumer<FinishedRecipe> output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.TWIN_STAGE_LIGHT_ITEM.get())
+            .define('G', Items.GLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("G G")
+            .pattern("TCT")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/twin_stage_light"));
+    }
+
+    private void camera(Consumer<FinishedRecipe> output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.CAMERA_ITEM.get())
+            .define('S', AllItems.STURDY_SHEET)
+            .define('L', Items.SPYGLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern(" S ")
+            .pattern("LCT")
+            .pattern(" S ")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/camera"));
+    }
+
+    private void monitor(Consumer<FinishedRecipe> output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.MONITOR_ITEM.get(), 4)
+            .define('S', AllItems.STURDY_SHEET)
+            .define('G', Items.GLASS)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("GGG")
+            .pattern("STS")
+            .pattern(" C ")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/monitor"));
+    }
+
+    private void setTopBox(Consumer<FinishedRecipe> output) {
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModBlocks.SET_TOP_BOX_ITEM.get())
+            .define('I', Items.IRON_NUGGET)
+            .define('S', AllItems.STURDY_SHEET)
+            .define('T', AllItems.ELECTRON_TUBE)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .pattern("I I")
+            .pattern("STS")
+            .pattern(" C ")
+            .unlockedBy("has_stage_casing", has(ModBlocks.STAGE_CASING_ITEM.get()))
+            .unlockedBy("has_electron_tube", has(AllItems.ELECTRON_TUBE))
+            .save(output, id("crafting/set_top_box"));
     }
 
     /**
@@ -88,6 +164,31 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .patternLine("SGS")
             .patternLine("TCT")
             .build(output, id("mechanical_crafting/spotlight"));
+    }
+
+    private void spotlightBlock(Consumer<FinishedRecipe> output) {
+        MechanicalCraftingRecipeBuilder.shapedRecipe(ModBlocks.SPOTLIGHT_BLOCK_ITEM.get())
+            .key('S', AllItems.STURDY_SHEET)
+            .key('G', Items.GLASS)
+            .key('T', AllItems.ELECTRON_TUBE)
+            .key('C', ModBlocks.STAGE_CASING_ITEM.get())
+            .patternLine(" S ")
+            .patternLine("SGS")
+            .patternLine("TCT")
+            .build(output, id("mechanical_crafting/spotlight_block"));
+    }
+
+    private void stageCasing(Consumer<FinishedRecipe> output) {
+        new ProcessingRecipeBuilder<>(ManualApplicationRecipe::new, id("stage_casing_from_log"))
+            .require(commonItemTag("stripped_logs"))
+            .require(AllItems.STURDY_SHEET)
+            .output(ModBlocks.STAGE_CASING.get())
+            .build(output);
+        new ProcessingRecipeBuilder<>(ManualApplicationRecipe::new, id("stage_casing_from_wood"))
+            .require(commonItemTag("stripped_wood"))
+            .require(AllItems.STURDY_SHEET)
+            .output(ModBlocks.STAGE_CASING.get())
+            .build(output);
     }
 
     /** Glass and electron tubes make the lamp face; sturdy sheets and andesite alloy form its support. */
@@ -152,8 +253,10 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .define('S', AllItems.STURDY_SHEET)
             .define('E', AllItems.ELECTRON_TUBE)
             .define('N', Items.NOTE_BLOCK)
+            .define('C', ModBlocks.STAGE_CASING_ITEM.get())
             .pattern("SES")
             .pattern(" N ")
+            .pattern(" C ")
             .unlockedBy("has_sturdy_sheet", has(AllItems.STURDY_SHEET))
             .unlockedBy("has_note_block", has(Items.NOTE_BLOCK))
             .save(output, id("crafting/speaker"));
@@ -188,8 +291,9 @@ public class ShiningStageRecipeProvider extends RecipeProvider {
             .key('S', AllItems.STURDY_SHEET)
             .key('T', AllItems.ELECTRON_TUBE)
             .key('A', AllItems.ANDESITE_ALLOY)
+            .key('C', ModBlocks.STAGE_CASING_ITEM.get())
             .patternLine(" A ")
-            .patternLine("SAS")
+            .patternLine("SCS")
             .patternLine("STS")
             .build(output, id("mechanical_crafting/cold_spark_machine"));
     }

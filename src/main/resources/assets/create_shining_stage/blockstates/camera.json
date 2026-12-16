@@ -1,8 +1,12 @@
 {
   "variants": {
-    "facing=north": { "model": "create_shining_stage:block/camera", "y": 0 },
-    "facing=east":  { "model": "create_shining_stage:block/camera", "y": 90 },
-    "facing=south": { "model": "create_shining_stage:block/camera", "y": 180 },
-    "facing=west":  { "model": "create_shining_stage:block/camera", "y": 270 }
+    "facing=north,hanging=false": { "model": "create_shining_stage:block/camera", "y": 0 },
+    "facing=east,hanging=false":  { "model": "create_shining_stage:block/camera", "y": 90 },
+    "facing=south,hanging=false": { "model": "create_shining_stage:block/camera", "y": 180 },
+    "facing=west,hanging=false":  { "model": "create_shining_stage:block/camera", "y": 270 },
+    "facing=north,hanging=true":  { "model": "create_shining_stage:block/camera_hanging", "y": 0 },
+    "facing=east,hanging=true":   { "model": "create_shining_stage:block/camera_hanging", "y": 90 },
+    "facing=south,hanging=true":  { "model": "create_shining_stage:block/camera_hanging", "y": 180 },
+    "facing=west,hanging=true":   { "model": "create_shining_stage:block/camera_hanging", "y": 270 }
   }
 }

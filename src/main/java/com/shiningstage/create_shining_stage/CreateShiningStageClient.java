@@ -4,6 +4,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.ModelEvent;
+import com.shiningstage.create_shining_stage.set_top_box.VideoClient;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -22,6 +24,12 @@ import com.shiningstage.create_shining_stage.monitor.MonitorRenderer;
 @Mod.EventBusSubscriber(modid = CreateShiningStage.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class CreateShiningStageClient {
     private CreateShiningStageClient() {}
+
+    @SubscribeEvent
+    public static void onModelBake(ModelEvent.ModifyBakingResult event) {
+        SpotlightModel.onModelBake(event);
+        StageLightModel.onModelBake(event);
+    }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -49,6 +57,7 @@ public final class CreateShiningStageClient {
                 SpeakerBindingOutliner.tick();
                 MonitorBindingOutliner.tick();
                 ClientCameraViewing.tick();
+                VideoClient.tick();
                 ClientStageLighting.tick();
                 SpotlightRenderer.tickOcclusionCache();
             }
@@ -78,6 +87,7 @@ public final class CreateShiningStageClient {
         @SubscribeEvent public static void logout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
             StageLightingSettings.resetClient();
             PositionZeroItemPolicy.resetClient();
+            VideoClient.disconnect();
             ClientCameraFeeds.reset();
             SpotlightRenderer.clearOcclusionCache();
         }

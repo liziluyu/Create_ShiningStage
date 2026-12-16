@@ -93,7 +93,7 @@ public final class MonitorBinding {
         return null;
     }
 
-    private static final String[] SYNC_FIELDS = {"Camera", "CameraId", "MonitorId", "x", "y", "z", "id"};
+    private static final String[] SYNC_FIELDS = {"Camera", "CameraId", "VideoSource", "MonitorId", "x", "y", "z", "id"};
 
     /** Updates both the live structure and the update-tag copy used for later contraption spawns. */
     static void updateMountedBlock(AbstractContraptionEntity entity, StructureBlockInfo updated) {
@@ -128,11 +128,20 @@ public final class MonitorBinding {
     }
 
     static void bindTag(CompoundTag tag, GlobalPos camera, UUID cameraId) {
+        bindTag(tag, camera, cameraId, false);
+    }
+
+    static void bindTag(CompoundTag tag, GlobalPos camera, UUID cameraId, boolean videoSource) {
         GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, camera).result().ifPresent(value -> tag.put("Camera", value));
         tag.putUUID("CameraId", cameraId);
+        tag.putBoolean("VideoSource", videoSource);
     }
 
     public static void bindMountedWall(Target target, GlobalPos camera, UUID cameraId) {
+        bindMountedWall(target, camera, cameraId, false);
+    }
+
+    public static void bindMountedWall(Target target, GlobalPos camera, UUID cameraId, boolean videoSource) {
         if (target.entity() == null || target.localPos() == null || target.info() == null) return;
         var contraption = target.entity().getContraption();
         for (BlockPos member : mountedWallMembers(target)) {
@@ -140,7 +149,7 @@ public final class MonitorBinding {
             CompoundTag tag = withMonitorId(info.nbt(),
                 info.nbt() != null && info.nbt().hasUUID("MonitorId") ? info.nbt().getUUID("MonitorId") : UUID.randomUUID(),
                 member, info.state());
-            bindTag(tag, camera, cameraId);
+            bindTag(tag, camera, cameraId, videoSource);
             StructureBlockInfo updated = new StructureBlockInfo(member, info.state(), tag);
             updateMountedBlock(target.entity(), updated);
         }

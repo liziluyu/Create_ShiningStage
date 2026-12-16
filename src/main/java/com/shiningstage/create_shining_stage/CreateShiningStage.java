@@ -9,7 +9,12 @@ import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
 import com.shiningstage.create_shining_stage.compat.LimitlessConcertCompat;
 import com.shiningstage.create_shining_stage.monitor.MonitorMovingInteractionBehaviour;
 import com.shiningstage.create_shining_stage.monitor.MonitorTopologyLifecycle;
+import com.shiningstage.create_shining_stage.set_top_box.SpeakerRoutes;
+import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
+import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
+import com.simibubi.create.api.contraption.BlockMovementChecks;
+import com.simibubi.create.api.contraption.BlockMovementChecks.CheckResult;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.data.event.GatherDataEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -33,6 +38,7 @@ public final class CreateShiningStage {
         ModMenuTypes.MENU_TYPES.register(bus);
         ModCreativeTabs.CREATIVE_TABS.register(bus);
         StageNetwork.register();
+        VideoNetwork.register();
         bus.addListener(this::commonSetup);
         bus.addListener(this::gatherData);
         bus.addListener(PositionZeroItemPolicy::onConfigLoading);
@@ -45,6 +51,7 @@ public final class CreateShiningStage {
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkLoad);
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onChunkUnload);
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(SpeakerRoutes::publish);
         MinecraftForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkLoad);
         MinecraftForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onChunkUnload);
         MinecraftForge.EVENT_BUS.addListener(MonitorTopologyLifecycle::onLevelTick);
@@ -82,10 +89,14 @@ public final class CreateShiningStage {
         event.enqueueWork(() -> {
             TrussBlock.registerEncasing();
             TrussBlock.addValidBlocks();
+            // Create skips brittle assembly anchors and treats every block with HANGING as brittle.
+            // On cameras that property only selects the housing, including when mounted on a bearing.
+            BlockMovementChecks.registerBrittleCheck(state ->
+                state.is(ModBlocks.CAMERA.get()) ? CheckResult.FAIL : CheckResult.PASS);
             MovementBehaviour.REGISTRY.register(ModBlocks.MICROPHONE.get(), new MicrophoneMovementBehaviour());
             MovementBehaviour.REGISTRY.register(ModBlocks.SPEAKER.get(), new SpeakerMovementBehaviour());
-            com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour.REGISTRY
-                .register(ModBlocks.MONITOR.get(), new MonitorMovingInteractionBehaviour());
+            MovingInteractionBehaviour.REGISTRY.register(ModBlocks.MONITOR.get(), new MonitorMovingInteractionBehaviour());
+            MovingInteractionBehaviour.REGISTRY.register(ModBlocks.SPEAKER.get(), new SpeakerMovingInteractionBehaviour());
         });
         LOGGER.info("Create Shining Stage loaded on Forge 1.20.1");
     }

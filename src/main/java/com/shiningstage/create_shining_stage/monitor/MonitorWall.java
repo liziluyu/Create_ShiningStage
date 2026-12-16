@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.shiningstage.create_shining_stage.ModBlocks;
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
 import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 
 import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
 
@@ -44,6 +45,10 @@ public final class MonitorWall {
         @Nullable
         public UUID cameraId(Level level) {
             return level.getBlockEntity(leftBottom) instanceof MonitorBlockEntity monitor ? monitor.getCameraId() : null;
+        }
+
+        public boolean isVideoSource(Level level) {
+            return level.getBlockEntity(leftBottom) instanceof MonitorBlockEntity monitor && monitor.isVideoSource();
         }
 
         public List<BlockPos> positions() {
@@ -128,7 +133,7 @@ public final class MonitorWall {
         for (BlockPos member : members) {
             if (!(level.getBlockEntity(member) instanceof MonitorBlockEntity monitor)
                 || monitor.getCamera() == null) continue;
-            Binding binding = new Binding(monitor.getCamera(), monitor.getCameraId());
+            Binding binding = new Binding(monitor.getCamera(), monitor.getCameraId(), monitor.isVideoSource());
             if (!inspected.add(binding) || !binding.hint.dimension().equals(level.dimension())) continue;
             if (binding.available(level)) {
                 selected = binding;
@@ -137,20 +142,22 @@ public final class MonitorWall {
             }
             // An absent UUID may be moving or unloaded. Don't erase competing unresolved bindings.
             if (selected == null) selected = binding;
-            else if (binding.id == null || !binding.id.equals(selected.id)) conflict = true;
+            else if (binding.video != selected.video || binding.id == null || !binding.id.equals(selected.id)) conflict = true;
         }
         if (selected == null || conflict) return;
         for (BlockPos member : members) {
             if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor
-                && (!selected.hint.equals(monitor.getCamera())
+                && (selected.video != monitor.isVideoSource() || !selected.hint.equals(monitor.getCamera())
                     || !java.util.Objects.equals(monitor.getCameraId(), selected.id))) {
-                monitor.setCamera(selected.hint, selected.id);
+                monitor.setCamera(selected.hint, selected.id, selected.video);
             }
         }
     }
 
-    private record Binding(GlobalPos hint, @Nullable UUID id) {
+    private record Binding(GlobalPos hint, @Nullable UUID id, boolean video) {
         boolean available(Level level) {
+            if (video) return id != null && (SetTopBoxBlockEntity.find(level, id) != null
+                || ContraptionEndpointIndex.setTopBox(level, id) != null);
             if (id != null) return CameraBlockEntity.find(level, id) != null
                 || ContraptionEndpointIndex.camera(level, id) != null;
             BlockPos pos = hint.pos();

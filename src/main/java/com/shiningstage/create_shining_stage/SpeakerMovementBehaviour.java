@@ -1,5 +1,6 @@
 package com.shiningstage.create_shining_stage;
 
+import com.shiningstage.create_shining_stage.set_top_box.SpeakerRoutes;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 
@@ -21,6 +22,7 @@ public class SpeakerMovementBehaviour implements MovementBehaviour {
     @Override
     public void tick(MovementContext context) {
         SoundRelayHandler.trackMountedSpeaker(context);
+        SpeakerRoutes.mounted(context);
     }
 
     @Override

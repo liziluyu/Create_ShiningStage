@@ -5,6 +5,9 @@
     "E": {
       "item": "create:electron_tube"
     },
+    "C": {
+      "item": "create_shining_stage:stage_casing"
+    },
     "N": {
       "item": "minecraft:note_block"
     },
@@ -14,7 +17,8 @@
   },
   "pattern": [
     "SES",
-    " N "
+    " N ",
+    " C "
   ],
   "result": {
     "count": 1,

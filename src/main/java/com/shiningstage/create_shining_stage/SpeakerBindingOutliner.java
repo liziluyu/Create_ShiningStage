@@ -1,5 +1,7 @@
 package com.shiningstage.create_shining_stage;
 
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
+
 import net.createmod.catnip.outliner.Outliner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -11,9 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Outlines the microphone a held speaker item is bound to, the way a held mechanical arm marks the
- * blocks picked for it: the binding lives on the item (BOUND_MIC), so the world-space box is what
- * tells the player which microphone the speaker about to be placed will listen to. Drawn through
+ * Outlines the microphone or set-top box selected by the held speaker item. Drawn through
  * Create's own Outliner, which Ponder ticks and renders every frame, so the box gets the same
  * shape-following AABB, colour and line width as Create's binding outlines.
  */
@@ -38,16 +38,18 @@ public class SpeakerBindingOutliner {
         if (!held.is(ModBlocks.SPEAKER_ITEM.get())) {
             return;
         }
-        GlobalPos mic = SpeakerBindingNbt.get(held);
-        if (mic == null || !mic.dimension().equals(level.dimension())) {
+        var video = SpeakerBindingNbt.getVideo(held);
+        GlobalPos source = video == null ? SpeakerBindingNbt.get(held) : video.hint();
+        if (source == null || !source.dimension().equals(level.dimension()) || !level.hasChunkAt(source.pos())) {
             return;
         }
 
-        BlockPos pos = mic.pos();
+        BlockPos pos = source.pos();
         BlockState state = level.getBlockState(pos);
         // A bound microphone that is gone (broken, or its chunk is not loaded) has no shape to trace;
         // air's would be empty, but any other block there would only get a misleading box drawn on it.
-        if (!(state.getBlock() instanceof MicrophoneBlock)) {
+        if (video != null ? !(level.getBlockEntity(pos) instanceof SetTopBoxBlockEntity box)
+                || !video.id().equals(box.getSourceId()) : !(state.getBlock() instanceof MicrophoneBlock)) {
             return;
         }
         VoxelShape shape = state.getShape(level, pos);

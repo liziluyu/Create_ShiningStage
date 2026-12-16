@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north,hanging=false,lit=false":       { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground", "y": 0 },
+    "facing=east,hanging=false,lit=false":        { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground", "y": 90 },
+    "facing=south,hanging=false,lit=false":       { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground", "y": 180 },
+    "facing=west,hanging=false,lit=false":        { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground", "y": 270 },
+    "facing=north,hanging=false,lit=true":        { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground_lit", "y": 0 },
+    "facing=east,hanging=false,lit=true":         { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground_lit", "y": 90 },
+    "facing=south,hanging=false,lit=true":        { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground_lit", "y": 180 },
+    "facing=west,hanging=false,lit=true":         { "model": "create_shining_stage:block/single_stage_light/single_stage_light_ground_lit", "y": 270 },
+    "facing=north,hanging=true,lit=false":        { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang", "y": 0 },
+    "facing=east,hanging=true,lit=false":         { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang", "y": 90 },
+    "facing=south,hanging=true,lit=false":        { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang", "y": 180 },
+    "facing=west,hanging=true,lit=false":         { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang", "y": 270 },
+    "facing=north,hanging=true,lit=true":         { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang_lit", "y": 0 },
+    "facing=east,hanging=true,lit=true":          { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang_lit", "y": 90 },
+    "facing=south,hanging=true,lit=true":         { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang_lit", "y": 180 },
+    "facing=west,hanging=true,lit=true":          { "model": "create_shining_stage:block/single_stage_light/single_stage_light_hang_lit", "y": 270 }
+  }
+}

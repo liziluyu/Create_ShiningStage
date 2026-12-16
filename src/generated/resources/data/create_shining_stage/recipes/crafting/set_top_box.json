@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "create_shining_stage:stage_casing"
+    },
+    "I": {
+      "item": "minecraft:iron_nugget"
+    },
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "T": {
+      "item": "create:electron_tube"
+    }
+  },
+  "pattern": [
+    "I I",
+    "STS",
+    " C "
+  ],
+  "result": {
+    "count": 1,
+    "item": "create_shining_stage:set_top_box"
+  }
+}

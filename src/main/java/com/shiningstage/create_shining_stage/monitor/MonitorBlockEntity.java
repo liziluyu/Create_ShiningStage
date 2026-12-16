@@ -24,6 +24,7 @@ public class MonitorBlockEntity extends SmartBlockEntity {
     private GlobalPos camera;
     @Nullable
     private UUID cameraId;
+    private boolean videoSource;
 
     public MonitorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntityTypes.MONITOR.get(), pos, state);
@@ -88,10 +89,17 @@ public class MonitorBlockEntity extends SmartBlockEntity {
     }
 
     public void setCamera(@Nullable GlobalPos camera, @Nullable UUID cameraId) {
+        setCamera(camera, cameraId, false);
+    }
+
+    public void setCamera(@Nullable GlobalPos camera, @Nullable UUID cameraId, boolean videoSource) {
         this.camera = camera;
         this.cameraId = camera == null ? null : cameraId;
+        this.videoSource = camera != null && videoSource;
         notifyUpdate();
     }
+
+    public boolean isVideoSource() { return videoSource; }
 
     @Nullable
     public UUID getCameraId() {
@@ -116,6 +124,7 @@ public class MonitorBlockEntity extends SmartBlockEntity {
                 .ifPresent(encoded -> tag.put("Camera", encoded));
         }
         if (cameraId != null) tag.putUUID("CameraId", cameraId);
+        if (videoSource) tag.putBoolean("VideoSource", true);
         if (monitorId != null) tag.putUUID("MonitorId", monitorId);
     }
 
@@ -126,6 +135,7 @@ public class MonitorBlockEntity extends SmartBlockEntity {
             ? GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.get("Camera")).result().orElse(null)
             : null;
         cameraId = tag.hasUUID("CameraId") ? tag.getUUID("CameraId") : null;
+        videoSource = tag.getBoolean("VideoSource");
         UUID syncedId = tag.hasUUID("MonitorId") ? tag.getUUID("MonitorId") : null;
         if (!java.util.Objects.equals(monitorId, syncedId)) {
             if (loaded) MonitorBinding.unregister(this);

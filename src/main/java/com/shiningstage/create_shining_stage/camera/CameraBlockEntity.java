@@ -87,6 +87,10 @@ public class CameraBlockEntity extends SmartBlockEntity {
             range.value = CameraRange.clamp(range.getValue());
             CLIENT_CAMERAS.add(this);
         } else {
+            BlockState state = getBlockState();
+            BlockState mounted = CameraBlock.withMount(state, level.getBlockState(worldPosition.below()));
+            if (mounted != state && level.getBlockEntity(worldPosition) == this)
+                level.setBlock(worldPosition, mounted, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
             ensureCameraId();
             SERVER_CAMERAS.add(this);
         }

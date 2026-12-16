@@ -1,5 +1,6 @@
 package com.shiningstage.create_shining_stage;
 
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
@@ -9,8 +10,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-/** Shared 1.20.1 NBT encoding for a speaker's microphone binding. */
-final class SpeakerBindingNbt {
+/** The held speaker selects one source for its next placement. */
+public final class SpeakerBindingNbt {
+    private static final String VIDEO_KEY = "CreateShiningStageBoundVideo";
+    record VideoBinding(GlobalPos hint, UUID id) {}
     private static final String ITEM_KEY = "CreateShiningStageBoundMic";
     private static final String DIMENSION_KEY = "Dimension";
     private static final String POSITION_KEY = "Position";
@@ -24,13 +27,30 @@ final class SpeakerBindingNbt {
     }
 
     static void set(ItemStack stack, GlobalPos pos) {
+        stack.removeTagKey(VIDEO_KEY);
         write(stack.getOrCreateTag(), ITEM_KEY, pos);
+    }
+
+    public static void setVideo(ItemStack stack, GlobalPos hint, UUID id) {
+        stack.removeTagKey(ITEM_KEY);
+        CompoundTag root = stack.getOrCreateTag();
+        write(root, VIDEO_KEY, hint);
+        root.getCompound(VIDEO_KEY).putUUID("SourceId", id);
+    }
+
+    static VideoBinding getVideo(ItemStack stack) {
+        CompoundTag root = stack.getTag();
+        if (root == null) return null;
+        GlobalPos hint = read(root, VIDEO_KEY);
+        CompoundTag video = root.getCompound(VIDEO_KEY);
+        return hint != null && video.hasUUID("SourceId") ? new VideoBinding(hint, video.getUUID("SourceId")) : null;
     }
 
     static void remove(ItemStack stack) {
         CompoundTag root = stack.getTag();
         if (root != null) {
             root.remove(ITEM_KEY);
+            root.remove(VIDEO_KEY);
             if (root.isEmpty()) {
                 stack.setTag(null);
             }

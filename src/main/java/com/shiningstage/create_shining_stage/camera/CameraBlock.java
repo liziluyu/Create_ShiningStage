@@ -9,6 +9,8 @@ import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
 import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlock;
+import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
@@ -26,10 +28,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -40,26 +45,29 @@ import org.jetbrains.annotations.Nullable;
 
 /** Camera endpoint whose block entity preserves its identity through structure assembly. */
 public class CameraBlock extends HorizontalDirectionalBlock implements IBE<CameraBlockEntity>, IWrenchable {
+    public static final BooleanProperty HANGING = BlockStateProperties.HANGING;
 
     // The hood and carry handle use their outer bounds, including the shallow recesses.
-    private static final VoxelShaper SHAPES = VoxelShaper.forHorizontal(Shapes.or(
+    private static final VoxelShape BODY = Shapes.or(
         Block.box(3, 3, 6, 13, 13, 16),
         Block.box(13, 5, 7, 15, 11, 15),
         Block.box(4, 4, 2, 12, 12, 6),
         Block.box(3.5, 3.5, 3, 12.5, 12.5, 5),
         Block.box(2, 3, 0, 14, 13, 2),
-        Block.box(6, 13, 5, 10, 16, 15),
+        Block.box(6, 13, 5, 10, 16, 15));
+    private static final VoxelShaper HANGING_SHAPES = VoxelShaper.forHorizontal(BODY, Direction.NORTH);
+    private static final VoxelShaper STANDING_SHAPES = VoxelShaper.forHorizontal(Shapes.or(BODY,
         Block.box(4, 0, 5, 12, 1, 13),
         Block.box(6, 1, 7, 10, 3, 11)), Direction.NORTH);
 
     public CameraBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(HANGING, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, HANGING);
     }
 
     @Override
@@ -74,12 +82,25 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        BlockState state = defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        return withMount(state, context.getLevel().getBlockState(context.getClickedPos().below()));
+    }
+
+    @Override
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState,
+                                     LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+        return direction == Direction.DOWN ? withMount(state, neighborState)
+            : super.updateShape(state, direction, neighborState, level, pos, neighborPos);
+    }
+
+    @SuppressWarnings("deprecation") // A solid stand such as the tripod need not have a full top face.
+    static BlockState withMount(BlockState state, BlockState below) {
+        return state.setValue(HANGING, !below.isSolid());
     }
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return SHAPES.get(state.getValue(FACING));
+        return (state.getValue(HANGING) ? HANGING_SHAPES : STANDING_SHAPES).get(state.getValue(FACING));
     }
 
     @Override
@@ -103,10 +124,13 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
 
     /** A target can disappear during a placement event, before Forge commits the stack. */
     public static void validatePlacement(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getPlacedBlock().getBlock() instanceof CameraBlock)
-            || !(event.getLevel() instanceof ServerLevel level)
-            || !(level.getBlockEntity(event.getPos()) instanceof CameraBlockEntity camera)) return;
-        PendingBinding pending = camera.pendingBinding();
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        PendingBinding pending;
+        if (event.getPlacedBlock().getBlock() instanceof CameraBlock
+            && level.getBlockEntity(event.getPos()) instanceof CameraBlockEntity camera) pending = camera.pendingBinding();
+        else if (event.getPlacedBlock().getBlock() instanceof SetTopBoxBlock
+            && level.getBlockEntity(event.getPos()) instanceof SetTopBoxBlockEntity box) pending = box.pendingBinding();
+        else return;
         if (pending != null && resolveTargets(level, pending.selections()) == null) {
             event.setCanceled(true);
             pending.failed();
@@ -127,33 +151,40 @@ public class CameraBlock extends HorizontalDirectionalBlock implements IBE<Camer
         return targets;
     }
 
-    record PendingBinding(@Nullable LivingEntity placer, ItemStack stack, List<MonitorSelections.Selection> selections) {
-        void failed() {
+    public record PendingBinding(@Nullable LivingEntity placer, ItemStack stack, List<MonitorSelections.Selection> selections) {
+        public void failed() {
             if (placer instanceof Player player)
                 player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bind_failed"), true);
         }
 
-        void commit(CameraBlockEntity cameraEntity) {
-            Level level = cameraEntity.getLevel();
+        public void commit(CameraBlockEntity cameraEntity) {
+            commitFrom(cameraEntity.getLevel(), cameraEntity.getBlockPos(), cameraEntity.getCameraId(), false);
+        }
+
+        public void commit(SetTopBoxBlockEntity box) {
+            commitFrom(box.getLevel(), box.getBlockPos(), box.getSourceId(), true);
+        }
+
+        private void commitFrom(Level level, BlockPos sourcePos, UUID cameraId, boolean videoSource) {
             if (level == null) return;
             List<MonitorBinding.Target> resolvedTargets = resolveTargets(level, selections);
             if (resolvedTargets == null) {
                 failed();
                 return;
             }
-            GlobalPos camera = GlobalPos.of(level.dimension(), cameraEntity.getBlockPos());
-            UUID cameraId = cameraEntity.getCameraId();
+            GlobalPos camera = GlobalPos.of(level.dimension(), sourcePos);
             for (MonitorBinding.Target resolved : resolvedTargets) {
                 if (resolved.isMounted()) {
-                    MonitorBinding.bindMountedWall(resolved, camera, cameraId);
+                    MonitorBinding.bindMountedWall(resolved, camera, cameraId, videoSource);
                 } else if (resolved.placed() != null) {
                     for (BlockPos member : MonitorWall.find(level, resolved.placed().getBlockPos()).positions())
-                        if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor) monitor.setCamera(camera, cameraId);
+                        if (level.getBlockEntity(member) instanceof MonitorBlockEntity monitor) monitor.setCamera(camera, cameraId, videoSource);
                 }
             }
             if (MonitorSelections.get(stack).equals(selections)) MonitorSelections.clear(stack);
             if (placer instanceof Player player)
-                player.displayClientMessage(Component.translatable("block.create_shining_stage.camera.bound"), true);
+                player.displayClientMessage(Component.translatable(videoSource
+                    ? "gui.create_shining_stage.video.bound" : "block.create_shining_stage.camera.bound"), true);
         }
     }
 }

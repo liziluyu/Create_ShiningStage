@@ -6,6 +6,9 @@
     "A": {
       "item": "create:andesite_alloy"
     },
+    "C": {
+      "item": "create_shining_stage:stage_casing"
+    },
     "S": {
       "item": "create:sturdy_sheet"
     },
@@ -15,7 +18,7 @@
   },
   "pattern": [
     " A ",
-    "SAS",
+    "SCS",
     "STS"
   ],
   "result": {

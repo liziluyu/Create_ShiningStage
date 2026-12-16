@@ -174,6 +174,7 @@ sourceSets.main.resources {
 }
 
 repositories {
+    mavenCentral { content { includeGroup 'org.jcodec' } }
     maven {
         name = 'Create'
         url = 'https://maven.createmod.net/'
@@ -200,7 +201,15 @@ repositories {
     }
 }
 
+// Include the same MP4 demuxer and software decoder in development and the Forge release.
+jarJar.enable()
 dependencies {
+    minecraftLibrary('org.jcodec:jcodec:0.2.5') { transitive = false }
+    jarJar('org.jcodec:jcodec:0.2.5') {
+        transitive = false
+        jarJar.ranged(it, '[0.2.5,0.3)')
+    }
+
     mixinProcessor 'org.spongepowered:mixin:0.8.5'
     mixinProcessor "io.github.llamalad7:mixinextras-common:${mixinextras_version}"
     mixinProcessor 'com.google.code.gson:gson:2.10.1'
@@ -233,6 +242,25 @@ dependencies {
     clientMods.each { coordinate -> clientRuntime fg.deobf(coordinate.toString()) }
 }
 
+// IDEA reuses the legacy classpath saved by genIntellijRuns, even after a Gradle reload.
+// Refresh it during client preparation so a checkout predating JCodec can load VideoChannel.
+def clientLibraryClasspath = tasks.register('refreshClientLibraryClasspath') {
+    def target = layout.buildDirectory.file('classpath/runClient_minecraftClasspath.txt')
+    doLast {
+        def file = target.get().asFile
+        def libraries = configurations.minecraftLibrary.copyRecursive().resolve()
+        def minecraftJars = configurations.minecraft.copyRecursive().incoming.artifacts.artifactFiles.files
+        def paths = (libraries + minecraftJars).collect { it.absolutePath }.unique()
+        if (!file.exists() || file.readLines('UTF-8') != paths) {
+            file.parentFile.mkdirs()
+            file.setText(paths.join(System.lineSeparator()), 'UTF-8')
+        }
+    }
+}
+tasks.matching { it.name == 'prepareRunClientCompile' }.configureEach {
+    dependsOn clientLibraryClasspath
+}
+
 // This block of code expands all declared replace properties in the specified resource targets.
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
@@ -255,8 +283,15 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 
-// Example for how to get properties into the manifest for reading at runtime.
+// JarJar inherits the main JAR manifest. Do not also copy the dev manifest from resources.
+tasks.named('jarJar').configure {
+    archiveClassifier = ''
+    exclude 'META-INF/MANIFEST.MF'
+    finalizedBy 'reobfJarJar'
+}
+
 tasks.named('jar', Jar).configure {
+    archiveClassifier = 'slim'
     exclude 'META-INF/MANIFEST.MF'
     manifest {
         attributes([
@@ -284,7 +319,7 @@ tasks.named('jar', Jar).configure {
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
-            artifact jar
+            artifact tasks.named('jarJar')
         }
     }
     repositories {

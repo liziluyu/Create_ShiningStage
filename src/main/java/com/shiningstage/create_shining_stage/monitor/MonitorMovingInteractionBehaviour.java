@@ -3,6 +3,8 @@ package com.shiningstage.create_shining_stage.monitor;
 import java.util.UUID;
 
 import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
+import net.minecraft.server.level.ServerPlayer;
 
 import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
@@ -13,12 +15,20 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-/** Lets a camera item select a monitor captured by a moving Create contraption. */
+/** Select or inspect monitors mounted on moving Create contraptions. */
 public final class MonitorMovingInteractionBehaviour extends MovingInteractionBehaviour {
     @Override
     public boolean handlePlayerInteraction(Player player, InteractionHand activeHand, BlockPos localPos,
                                            AbstractContraptionEntity entity) {
-        if (!player.getItemInHand(activeHand).is(ModBlocks.CAMERA_ITEM.get()))
+        if (player.getItemInHand(activeHand).isEmpty()) {
+            var panel = entity.getContraption().getBlocks().get(localPos);
+            if (panel == null || panel.nbt() == null || !panel.nbt().getBoolean("VideoSource")
+                || !panel.nbt().hasUUID("MonitorId")) return false;
+            if (player instanceof ServerPlayer server) VideoNetwork.inspect(server, panel.nbt().getUUID("MonitorId"));
+            return true;
+        }
+        if (!player.getItemInHand(activeHand).is(ModBlocks.CAMERA_ITEM.get())
+            && !player.getItemInHand(activeHand).is(ModBlocks.SET_TOP_BOX_ITEM.get()))
             return false;
         if (player.level().isClientSide) return true;
         var info = entity.getContraption().getBlocks().get(localPos);

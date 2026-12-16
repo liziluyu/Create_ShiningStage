@@ -11,7 +11,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelProperty;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -19,6 +22,7 @@ import net.minecraftforge.fml.DistExecutor;
 public class SpotlightBlockEntity extends SmartBlockEntity {
     /** Default warm white (#f8f7d2); dye right-click overrides, amethyst resets to this. */
     public static final int DEFAULT_COLOR = 0xF8F7D2;
+    static final ModelProperty<Integer> LASER_COLOR = new ModelProperty<>();
     /** Adjustable beam length bounds, in blocks. */
     public static final int MIN_RANGE = 2;
     public static final int MAX_RANGE = 32;
@@ -81,8 +85,24 @@ public class SpotlightBlockEntity extends SmartBlockEntity {
     }
 
     public void setLaserColor(int laserColor) {
-        this.laserColor = laserColor;
+        applyLaserColor(laserColor);
         notifyUpdate();
+    }
+
+    @Override
+    public ModelData getModelData() {
+        return laserColor == DEFAULT_COLOR ? ModelData.EMPTY : ModelData.builder().with(LASER_COLOR, laserColor).build();
+    }
+
+    // Local dye prediction and remote BE updates must both invalidate the baked lens.
+    private void applyLaserColor(int color) {
+        if (laserColor == color) return;
+        laserColor = color;
+        if (level != null && level.isClientSide && !isVirtual()) {
+            requestModelDataUpdate();
+            BlockState state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override
@@ -95,7 +115,7 @@ public class SpotlightBlockEntity extends SmartBlockEntity {
     protected void read(CompoundTag tag, boolean clientPacket) {
         super.read(tag, clientPacket);
         if (tag.contains("LaserColor")) {
-            laserColor = tag.getInt("LaserColor");
+            applyLaserColor(tag.getInt("LaserColor"));
         }
     }
 }

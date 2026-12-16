@@ -1,6 +1,10 @@
 package com.shiningstage.create_shining_stage;
 
 import java.util.List;
+import java.util.UUID;
+import com.shiningstage.create_shining_stage.set_top_box.SpeakerRoutes;
+import net.minecraft.server.level.ServerLevel;
+import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
@@ -13,6 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class SpeakerBlockEntity extends SmartBlockEntity {
     /** Microphone this speaker is bound to, if any. Unbound speakers stay silent decoration. */
     private GlobalPos boundMic;
+    @Nullable private UUID videoSource;
 
     public SpeakerBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntityTypes.SPEAKER.get(), pos, blockState);
@@ -27,7 +32,26 @@ public class SpeakerBlockEntity extends SmartBlockEntity {
         return boundMic;
     }
 
+    @Nullable
+    public UUID getVideoSource() {
+        return videoSource;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (videoSource != null && level instanceof ServerLevel server)
+            SpeakerRoutes.placed(server, worldPosition, videoSource);
+    }
+
+    public void bindVideo(UUID id) {
+        boundMic = null;
+        videoSource = id;
+        notifyUpdate();
+    }
+
     public void bindTo(GlobalPos boundMic) {
+        videoSource = null;
         this.boundMic = boundMic;
         notifyUpdate();
     }
@@ -40,6 +64,7 @@ public class SpeakerBlockEntity extends SmartBlockEntity {
     @Override
     protected void write(CompoundTag tag, boolean clientPacket) {
         super.write(tag, clientPacket);
+        if (videoSource != null) tag.putUUID("VideoSource", videoSource);
         if (boundMic != null) {
             SpeakerBindingNbt.write(tag, "BoundMic", boundMic);
         }
@@ -48,6 +73,7 @@ public class SpeakerBlockEntity extends SmartBlockEntity {
     @Override
     protected void read(CompoundTag tag, boolean clientPacket) {
         super.read(tag, clientPacket);
-        boundMic = SpeakerBindingNbt.read(tag, "BoundMic");
+        videoSource = tag.hasUUID("VideoSource") ? tag.getUUID("VideoSource") : null;
+        boundMic = videoSource == null ? SpeakerBindingNbt.read(tag, "BoundMic") : null;
     }
 }
