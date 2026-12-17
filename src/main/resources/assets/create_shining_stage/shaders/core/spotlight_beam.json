@@ -1,5 +1,5 @@
 {
-  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha","srcalpha":"1","dstalpha":"1-srcalpha"},
+  "blend":{"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha"},
   "vertex":"create_shining_stage:spotlight_beam",
   "fragment":"create_shining_stage:spotlight_beam",
   "attributes":["Position","UV0","Color"],

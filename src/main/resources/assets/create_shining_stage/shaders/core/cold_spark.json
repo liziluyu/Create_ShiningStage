@@ -1,5 +1,5 @@
 {
-  "blend":{"func":"add","srcrgb":"srcalpha","dstrgb":"one","srcalpha":"one","dstalpha":"one"},
+  "blend":{"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha"},
   "vertex":"create_shining_stage:cold_spark",
   "fragment":"create_shining_stage:cold_spark",
   "attributes":["Position","UV0","Color"],
