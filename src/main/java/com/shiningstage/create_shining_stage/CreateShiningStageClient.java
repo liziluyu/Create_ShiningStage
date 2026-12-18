@@ -77,6 +77,7 @@ public final class CreateShiningStageClient {
             }
         }
         @SubscribeEvent public static void renderTick(TickEvent.RenderTickEvent event) {
+            if (event.phase == TickEvent.Phase.START) SpotlightRenderer.beginFrame();
             ClientCameraFeeds.renderFrame(event);
         }
         @SubscribeEvent public static void chunkLoad(ChunkEvent.Load event) {

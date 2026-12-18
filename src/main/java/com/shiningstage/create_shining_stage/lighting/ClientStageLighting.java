@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
+import com.shiningstage.create_shining_stage.camera.ClientCameraTerrain;
 import com.shiningstage.create_shining_stage.fill_light.FillLightBlock;
 import com.shiningstage.create_shining_stage.fill_light.FillLightBlockEntity;
 import com.shiningstage.create_shining_stage.spotlight.SpotlightBeams;
@@ -44,6 +45,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ClientStageLighting {
     private static volatile @Nullable ClientStageLighting active;
+    private static boolean notifyingStageLight;
 
     private final ClientLevel level;
     private final Set<SpotlightBlockEntity> fixtures = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -284,18 +286,38 @@ public final class ClientStageLighting {
 
     public static int brightness(LightChunkGetter source, BlockPos pos, int original) {
         ClientStageLighting lighting = active;
-        return lighting != null && lighting.isWorldLightSource(source)
+        return lighting != null && lighting.isWorldLightSource(source) && !ClientCameraTerrain.bakingBaseLight()
             ? Math.max(original, lighting.engine.getLightValue(pos)) : original;
     }
 
     public static @Nullable DataLayer layer(LightChunkGetter source, SectionPos section, @Nullable DataLayer original) {
         ClientStageLighting lighting = active;
-        if (lighting == null || !lighting.isWorldLightSource(source)) return original;
+        if (lighting == null || !lighting.isWorldLightSource(source) || ClientCameraTerrain.bakingBaseLight())
+            return original;
         return lighting.mergedLayers.merge(section.asLong(), original, lighting.engine.getDataLayerData(section));
     }
 
+    /** Only the camera's terrain buffers need to sample this light separately. */
+    public static @Nullable BlockLightEngine cameraLight(SectionPos section) {
+        ClientStageLighting lighting = active;
+        return lighting != null && lighting.affectedSections.contains(section.asLong()) ? lighting.engine : null;
+    }
+
+    public static boolean notifyingStageLight() {
+        return notifyingStageLight;
+    }
+
     private void dirty(SectionPos section) {
-        level.getChunkSource().onLightUpdate(LightLayer.BLOCK, section);
+        // Keep vanilla/Embeddium's normal notification. The camera handles it as a light-only change,
+        // including on renderers which replace LevelRenderer's section dirty methods.
+        ClientCameraTerrain.stageLightChanged(section);
+        boolean previous = notifyingStageLight;
+        notifyingStageLight = true;
+        try {
+            level.getChunkSource().onLightUpdate(LightLayer.BLOCK, section);
+        } finally {
+            notifyingStageLight = previous;
+        }
     }
 
     private final class LightChunks implements LightChunkGetter {

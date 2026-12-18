@@ -14,6 +14,8 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 
+import com.shiningstage.create_shining_stage.lighting.ClientStageLighting;
+
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 
 import net.minecraft.client.Minecraft;
@@ -55,8 +57,18 @@ public final class ClientCameraTerrain {
     private static long bytes;
     private static int remaining;
     private static long deadline;
+    private static boolean baking;
 
     private ClientCameraTerrain() {}
+
+    public static boolean bakingBaseLight() {
+        return baking && RenderSystem.isOnRenderThread();
+    }
+
+    public static void stageLightChanged(SectionPos section) {
+        Mesh mesh = MESHES.get(section.asLong());
+        if (mesh != null) mesh.lightDirty = true;
+    }
 
     static void beginFrame() {
         remaining = BUILDS_PER_FRAME;
@@ -69,6 +81,7 @@ public final class ClientCameraTerrain {
         MESHES.values().forEach(Mesh::close);
         MESHES.clear();
         BUILDERS.clear();
+        CameraTerrainLight.releaseScratch();
     }
 
     public static void areaChanged(int x, int y, int z, int x2, int y2, int z2) {
@@ -88,7 +101,7 @@ public final class ClientCameraTerrain {
             Minecraft.getInstance().execute(() -> sectionChanged(x, y, z, important));
             return;
         }
-        if (MESHES.isEmpty()) return;
+        if (MESHES.isEmpty() || ClientStageLighting.notifyingStageLight()) return;
         Mesh mesh = MESHES.get(SectionPos.asLong(x, y, z));
         if (mesh != null) mesh.dirty = true;
     }
@@ -155,9 +168,17 @@ public final class ClientCameraTerrain {
                 if (mesh != null) mesh.close();
                 mesh = new Mesh(candidate.pos, candidate.section);
                 MESHES.put(key, mesh);
-                mesh.build(level, candidate.chunk, eye);
+                baking = true;
+                try {
+                    mesh.build(level, candidate.chunk, eye);
+                } finally {
+                    baking = false;
+                }
             }
-            if (mesh != null) visible.add(mesh);
+            if (mesh != null) {
+                if (mesh.lightDirty) mesh.refreshLight();
+                visible.add(mesh);
+            }
         }
         // Within one capture prefer nearby sections if the entire view cannot fit the budget.
         for (int i = visible.size() - 1; i >= 0; i--)
@@ -232,8 +253,10 @@ public final class ClientCameraTerrain {
         final SectionPos pos;
         final LevelChunkSection section;
         final Map<RenderType, VertexBuffer> buffers = new IdentityHashMap<>();
+        final List<CameraTerrainLight> lights = new ArrayList<>();
         long size;
         boolean dirty;
+        boolean lightDirty = true;
 
         Mesh(SectionPos pos, LevelChunkSection section) {
             this.pos = pos;
@@ -280,6 +303,10 @@ public final class ClientCameraTerrain {
                 bytes += bufferBytes;
                 VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
                 buffers.put(entry.getKey(), buffer);
+                CameraTerrainLight light = new CameraTerrainLight(buffer, result);
+                lights.add(light);
+                size += light.sampleBytes();
+                bytes += light.sampleBytes();
                 buffer.bind();
                 try {
                     buffer.upload(result);
@@ -289,7 +316,19 @@ public final class ClientCameraTerrain {
             }
         }
 
+        void refreshLight() {
+            var overlay = ClientStageLighting.cameraLight(pos);
+            for (CameraTerrainLight light : lights) {
+                long allocated = light.refresh(pos, overlay);
+                size += allocated;
+                bytes += allocated;
+            }
+            lightDirty = false;
+        }
+
         void close() {
+            lights.forEach(CameraTerrainLight::close);
+            lights.clear();
             buffers.values().forEach(VertexBuffer::close);
             buffers.clear();
             bytes -= size;

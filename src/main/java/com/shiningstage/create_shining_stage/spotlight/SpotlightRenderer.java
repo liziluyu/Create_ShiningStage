@@ -1,15 +1,14 @@
 package com.shiningstage.create_shining_stage.spotlight;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 
 import com.shiningstage.create_shining_stage.CreateShiningStage;
 import com.shiningstage.create_shining_stage.client.BeamShaders;
@@ -21,15 +20,14 @@ import com.simibubi.create.content.contraptions.Contraption;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -48,6 +46,8 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
     // Obstacle changes may stay stale for up to five normal client ticks; power and beam settings invalidate immediately.
     private static final int OCCLUSION_REFRESH_TICKS = 5;
     private static final Map<BlockPos, OcclusionEntry> FIXED_OCCLUSION = new HashMap<>();
+    private static final List<FrameBeam> FRAME_BEAMS = new ArrayList<>();
+    private static float preparedPartial = Float.NaN;
     private static WeakReference<net.minecraft.client.multiplayer.ClientLevel> cacheLevel = new WeakReference<>(null);
     private static long clientTick;
     static final float HALF_ANGLE_TAN = 0.3f;
@@ -75,13 +75,34 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                                    MultiBufferSource.BufferSource buffers) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || !BeamReady.ready()) return;
+        ensureCacheWorld(minecraft.level);
+        if (partial != preparedPartial) {
+            FRAME_BEAMS.clear();
+            prepareBeams(minecraft.level, partial);
+            preparedPartial = partial;
+        }
         Vec3 cameraPos = camera.getPosition();
+        for (FrameBeam beam : FRAME_BEAMS) {
+            if (frustum != null && !frustum.isVisible(beam.bounds)) continue;
+            if (beam.length < 0) beam.clip(minecraft.level);
+            if (beam.length > 0.1f) draw(beam, cameraPos, pose, buffers);
+        }
+        buffers.endBatch(BeamRenderTypes.BEAM);
+    }
+
+    /** Called before the first camera pass. A paused or repeated partial tick is still a new frame. */
+    public static void beginFrame() {
+        preparedPartial = Float.NaN;
+        FRAME_BEAMS.clear();
+    }
+
+    private static void prepareBeams(ClientLevel level, float partial) {
         for (SpotlightBlockEntity fixture : ClientStageLighting.trackedFixtures()) {
-            if (fixture instanceof FillLightBlockEntity || fixture.isRemoved() || fixture.getLevel() != minecraft.level) continue;
+            if (fixture instanceof FillLightBlockEntity || fixture.isRemoved() || fixture.getLevel() != level) continue;
             BlockPos pos = fixture.getBlockPos();
-            if (!minecraft.level.hasChunkAt(pos) || minecraft.level.getBlockEntity(pos) != fixture) continue;
-            boolean powered = fixture.getLevel().hasNeighborSignal(pos);
-            if (!powered) {
+            if (!level.hasChunkAt(pos) || level.getBlockEntity(pos) != fixture) continue;
+            int signal = level.getBestNeighborSignal(pos);
+            if (signal <= 0) {
                 OcclusionEntry cached = FIXED_OCCLUSION.get(pos);
                 if (cached != null && cached.fixture.get() == fixture) FIXED_OCCLUSION.remove(pos);
                 continue;
@@ -90,11 +111,10 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
             Vec3 direction = SpotlightBlock.beamDirection(state).normalize();
             Vec3 frameX = SpotlightBlock.beamFrameX(state);
             Vec3 frameY = direction.cross(frameX).normalize();
-            draw(minecraft.level, state, pos, Vec3.atCenterOf(pos), direction, fixture.getRange(),
-                    fixture.getLaserColor(), fixture.getLevel().getBestNeighborSignal(pos), cameraPos,
-                    pose, buffers, frustum, fixture, beamFrame(frameX, frameY, direction));
+            FRAME_BEAMS.add(new FrameBeam(state, pos, Vec3.atCenterOf(pos), direction, fixture.getRange(),
+                    fixture.getLaserColor(), signal, fixture, beamFrame(frameX, frameY, direction)));
         }
-        for (var entity : minecraft.level.entitiesForRendering()) {
+        for (var entity : level.entitiesForRendering()) {
             if (!(entity instanceof AbstractContraptionEntity contraptionEntity) || entity.isRemoved()) continue;
             Contraption contraption = contraptionEntity.getContraption();
             if (contraption == null) continue;
@@ -102,24 +122,20 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                 BlockEntity be = contraption.getBlockEntityClientSide(beam.localPos());
                 int range = be instanceof SpotlightBlockEntity spotlight ? spotlight.getRange() : beam.storedRange();
                 int color = be instanceof SpotlightBlockEntity spotlight ? spotlight.getLaserColor() : SpotlightBlockEntity.DEFAULT_COLOR;
-                var state = contraption.getBlocks().get(beam.localPos()).state();
+                var info = contraption.getBlocks().get(beam.localPos());
+                if (info == null) continue;
+                var state = info.state();
                 Vec3 localCenter = Vec3.atCenterOf(beam.localPos());
                 Vec3 origin = contraptionEntity.toGlobalVector(localCenter, partial, false);
-                Vec3 normal = contraptionEntity.toGlobalVector(localCenter.add(beam.direction()), partial, false)
-                        .subtract(origin).normalize();
-                Vec3 localX = SpotlightBlock.beamFrameX(state);
-                Vec3 localY = beam.direction().normalize().cross(localX).normalize();
-                Vec3 worldX = contraptionEntity.toGlobalVector(localCenter.add(localX), partial, false)
-                        .subtract(origin).normalize();
-                Vec3 worldY = contraptionEntity.toGlobalVector(localCenter.add(localY), partial, false)
-                        .subtract(origin).normalize();
+                Vec3 normal = contraptionEntity.applyRotation(beam.direction(), partial).normalize();
+                if (normal.lengthSqr() < 1.0E-8) continue;
+                Vec3 worldX = contraptionEntity.applyRotation(SpotlightBlock.beamFrameX(state), partial).normalize();
+                Vec3 worldY = normal.cross(worldX).normalize();
                 Matrix4f frame = beamFrame(worldX, worldY, normal);
-                draw(minecraft.level, state,
-                        BlockPos.containing(localCenterToWorldCenter(contraptionEntity, localCenter, partial)), origin, normal, range, color, CONTRAPTION_SIGNAL,
-                        cameraPos, pose, buffers, frustum, null, frame);
+                FRAME_BEAMS.add(new FrameBeam(state, BlockPos.containing(origin), origin, normal, range,
+                    color, CONTRAPTION_SIGNAL, null, frame));
             }
         }
-        buffers.endBatch(BeamRenderTypes.BEAM);
     }
 
     /** Advance only on unpaused client ticks; render events may run several times per tick. */
@@ -151,6 +167,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
     }
 
     public static void clearOcclusionCache() {
+        beginFrame();
         FIXED_OCCLUSION.clear();
         cacheLevel = new WeakReference<>(null);
     }
@@ -162,10 +179,6 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         }
     }
 
-    private static Vec3 localCenterToWorldCenter(AbstractContraptionEntity entity, Vec3 localCenter, float partial) {
-        return entity.toGlobalVector(localCenter, partial, false);
-    }
-
     private static Matrix4f beamFrame(Vec3 xAxis, Vec3 yAxis, Vec3 zAxis) {
         return new Matrix4f().identity()
                 .m00((float) xAxis.x).m01((float) xAxis.y).m02((float) xAxis.z)
@@ -173,25 +186,45 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
                 .m20((float) zAxis.x).m21((float) zAxis.y).m22((float) zAxis.z);
     }
 
-    private static void draw(net.minecraft.client.multiplayer.ClientLevel level,
-            net.minecraft.world.level.block.state.BlockState state, BlockPos owner, Vec3 center,
-            Vec3 direction, int range, int color, int signal, Vec3 camera, PoseStack pose,
-            MultiBufferSource buffers, Frustum frustum, SpotlightBlockEntity fixedFixture, Matrix4f frame) {
-        float control = Math.max(0, Math.min(15, signal)) / 15f;
-        if (fixedFixture != null && control <= 0f) FIXED_OCCLUSION.remove(owner);
-        if (control <= 0f || direction.lengthSqr() < 1.0E-8) return;
-        Vec3 normal = direction.normalize();
-        Vec3 origin = center.add(normal.scale(0.5));
-        Vec3 end = origin.add(normal.scale(range));
-        if (frustum != null && !frustum.isVisible(new AABB(origin, end).inflate(TOP_HALF + range * HALF_ANGLE_TAN))) return;
-        float length = fixedFixture == null
-                ? clippedLength(level, owner, origin, end, range)
-                : cachedFixedLength(level, fixedFixture, owner, origin, end, normal, range);
-        if (length <= 0.1f) return;
+    /** World-space data shared by the main view and all camera feeds at the same interpolation time. */
+    private static final class FrameBeam {
+        final BlockPos owner;
+        final Vec3 origin, end, normal;
+        final int range, color;
+        final float control, recess;
+        final SpotlightBlockEntity fixed;
+        final Matrix4f frame;
+        final AABB bounds;
+        float length = -1;
 
+        FrameBeam(BlockState state, BlockPos owner, Vec3 center, Vec3 normal, int range, int color,
+                  int signal, SpotlightBlockEntity fixed, Matrix4f frame) {
+            this.owner = owner;
+            this.normal = normal;
+            this.range = range;
+            this.color = color;
+            this.fixed = fixed;
+            this.frame = frame;
+            control = Math.min(15, signal) / 15f;
+            recess = state.getBlock() instanceof SpotlightBlockFacing ? 3f / 16f : 0f;
+            origin = center.add(normal.scale(0.5));
+            end = origin.add(normal.scale(range));
+            bounds = new AABB(origin, end).inflate(TOP_HALF + range * HALF_ANGLE_TAN);
+        }
+
+        void clip(ClientLevel level) {
+            length = fixed == null ? clippedLength(level, owner, origin, end, range)
+                : cachedFixedLength(level, fixed, owner, origin, end, normal, range);
+        }
+    }
+
+    private static void draw(FrameBeam beam, Vec3 camera, PoseStack pose, MultiBufferSource buffers) {
+        float control = beam.control;
+        int color = beam.color;
+        Vec3 origin = beam.origin;
         // Keep the same clipped beam endpoint while moving its near face back to the recessed lens.
-        float recess = state.getBlock() instanceof SpotlightBlockFacing ? 3f / 16f : 0f;
-        float span = length + recess;
+        float recess = beam.recess;
+        float span = beam.length + recess;
         float fadeStart = Math.max(0f, span - END_FADE);
         float midHalf = TOP_HALF + fadeStart * HALF_ANGLE_TAN * (1f - control);
         float bottomHalf = TOP_HALF + span * HALF_ANGLE_TAN * (1f - control);
@@ -200,7 +233,7 @@ public class SpotlightRenderer implements BlockEntityRenderer<SpotlightBlockEnti
         float r = ((color >> 16) & 255) / 255f, g = ((color >> 8) & 255) / 255f, b = (color & 255) / 255f;
         pose.pushPose();
         pose.translate(origin.x - camera.x, origin.y - camera.y, origin.z - camera.z);
-        pose.mulPoseMatrix(frame);
+        pose.mulPoseMatrix(beam.frame);
         if (recess != 0) pose.translate(0, 0, -recess);
         Matrix4f mat = pose.last().pose();
         VertexConsumer vc = buffers.getBuffer(BeamRenderTypes.BEAM);
