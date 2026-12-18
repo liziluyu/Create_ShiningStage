@@ -5,13 +5,16 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import com.shiningstage.create_shining_stage.compat.farsight_view.FarsightPreview;
 import com.shiningstage.create_shining_stage.registry.StageNetwork;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,10 +29,11 @@ public final class ClientCameraViewing {
         .thenComparing(VisibleMonitor::source, CameraSourceKey.ORDER)
         .thenComparing(VisibleMonitor::monitorId, Comparator.nullsLast(UUID::compareTo));
     private static final Map<CameraSourceKey, VisibleMonitor> VISIBLE = new HashMap<>();
-    private static final Map<CameraSourceKey, UUID> SUBSCRIPTIONS = new LinkedHashMap<>();
+    private static final Map<CameraSourceKey, VisibleMonitor> SUBSCRIPTIONS = new LinkedHashMap<>();
     private static final Map<UUID, RemotePose> POSES = new HashMap<>();
     private static List<UUID> lastRequest = List.of();
     private static List<CameraViewing.Pose> chunkSources = List.of();
+    private static Set<Long> visibleChunks = Set.of();
     private static ClientLevel level;
     private static int ticks;
     private static boolean receivedSnapshot;
@@ -38,15 +42,14 @@ public final class ClientCameraViewing {
     private ClientCameraViewing() {}
 
     static void request(@Nullable UUID monitorId, CameraSourceKey source, double distanceSquared,
-                        @Nullable ClientCameraSources.CameraPose pose, boolean localSource) {
+                        @Nullable ClientCameraSources.CameraPose pose, boolean localSource, float aspect) {
         boolean inRange = distanceSquared <= (double) CameraViewing.MONITOR_RANGE * CameraViewing.MONITOR_RANGE;
         boolean stopped = pose != null && pose.range() == 0;
         if ((stopped && localSource) || (!inRange && !localSource)) return;
         // Keep stopped remote lenses eligible for a recovery probe when there is spare capacity.
         int priority = pose == null ? 1 : stopped ? 2 : 0;
-        VisibleMonitor candidate = new VisibleMonitor(source, inRange ? monitorId : null, distanceSquared, priority);
-        VisibleMonitor old = VISIBLE.get(source);
-        if (old == null || PRIORITY.compare(candidate, old) < 0) VISIBLE.put(source, candidate);
+        VisibleMonitor candidate = new VisibleMonitor(source, inRange ? monitorId : null, distanceSquared, priority, aspect);
+        VISIBLE.merge(source, candidate, VisibleMonitor::merge);
     }
 
     /** Select once per completed main view. Lease renewals use the latest complete frame. */
@@ -56,7 +59,7 @@ public final class ClientCameraViewing {
         VISIBLE.clear();
         SUBSCRIPTIONS.clear();
         for (VisibleMonitor monitor : selected) {
-            if (monitor.monitorId() != null) SUBSCRIPTIONS.put(monitor.source(), monitor.monitorId());
+            if (monitor.monitorId() != null) SUBSCRIPTIONS.put(monitor.source(), monitor);
         }
         return selected.stream().filter(candidate -> candidate.priority() == 0)
             .map(VisibleMonitor::source).toList();
@@ -76,12 +79,13 @@ public final class ClientCameraViewing {
         if (level == null || minecraft.player == null) return;
         ClientCameraPreviews.tick(level);
         if (++ticks % 10 != 0) return;
-        List<UUID> request = List.copyOf(SUBSCRIPTIONS.values());
+        List<UUID> request = SUBSCRIPTIONS.values().stream().map(VisibleMonitor::monitorId).toList();
         if (!request.isEmpty() || !lastRequest.isEmpty()) {
             List<CameraChunkMask> missing = chunkSources.stream()
                 .filter(pose -> pose.range() > 0 && SUBSCRIPTIONS.keySet().stream()
                     .anyMatch(source -> pose.cameraId().equals(source.cameraId())))
-                .map(pose -> CameraChunkMask.collect(pose, key -> ClientCameraChunks.needsServer(level, key)))
+                .map(pose -> CameraChunkMask.collect(pose, key -> visibleChunks.contains(key)
+                    && ClientCameraChunks.needsServer(level, key)))
                 .filter(mask -> !mask.missing().isEmpty()).toList();
             StageNetwork.CHANNEL.sendToServer(new CameraViewing.Request(request, missing));
         }
@@ -96,7 +100,9 @@ public final class ClientCameraViewing {
             level = current;
         }
         chunkSources = snapshot.allowChunks() ? snapshot.poses() : List.of();
-        ClientCameraPreviews.update(current, snapshot.poses());
+        int reads = snapshot.poses().isEmpty() ? 0 : FarsightPreview.readsPerTick();
+        visibleChunks = reads == 0 && chunkSources.isEmpty() ? Set.of() : visibleColumns(current, snapshot.poses());
+        ClientCameraPreviews.update(current, visibleChunks, reads);
         receivedSnapshot = true;
         snapshotTick = current.getGameTime();
         Map<UUID, RemotePose> updated = new HashMap<>();
@@ -111,6 +117,29 @@ public final class ClientCameraViewing {
         }
         POSES.clear();
         POSES.putAll(updated);
+    }
+
+    private static Set<Long> visibleColumns(ClientLevel level, List<CameraViewing.Pose> poses) {
+        Map<UUID, CameraFrustum> lenses = new HashMap<>();
+        for (CameraViewing.Pose pose : poses) {
+            if (pose.range() == 0) continue;
+            for (VisibleMonitor monitor : SUBSCRIPTIONS.values()) {
+                if (pose.cameraId().equals(monitor.source().cameraId())) {
+                    lenses.put(pose.cameraId(), new CameraFrustum(pose.position(), pose.orientation(),
+                        pose.range(), monitor.aspect()));
+                    break;
+                }
+            }
+        }
+        if (lenses.isEmpty()) return Set.of();
+        return CameraViewing.footprint(poses, (pose, x, z) -> {
+            CameraFrustum lens = lenses.get(pose.cameraId());
+            if (lens == null) return false;
+            // A remote lens needs its own column to start, even if its near plane crosses a chunk edge.
+            if (x == SectionPos.blockToSectionCoord(pose.position().x)
+                && z == SectionPos.blockToSectionCoord(pose.position().z)) return true;
+            return lens.intersectsColumn(level, x, z);
+        });
     }
 
     @Nullable
@@ -138,6 +167,7 @@ public final class ClientCameraViewing {
         SUBSCRIPTIONS.clear();
         lastRequest = List.of();
         chunkSources = List.of();
+        visibleChunks = Set.of();
         level = null;
         ticks = 0;
         receivedSnapshot = false;
@@ -155,5 +185,14 @@ public final class ClientCameraViewing {
         }
     }
 
-    private record VisibleMonitor(CameraSourceKey source, @Nullable UUID monitorId, double distanceSquared, int priority) {}
+    private record VisibleMonitor(CameraSourceKey source, @Nullable UUID monitorId, double distanceSquared,
+                                  int priority, float aspect) {
+        static VisibleMonitor merge(VisibleMonitor a, VisibleMonitor b) {
+            VisibleMonitor best = PRIORITY.compare(a, b) <= 0 ? a : b;
+            // All feeds use the same vertical FOV. The widest screen includes the narrower views.
+            float widest = Math.max(a.aspect, b.aspect);
+            return best.aspect == widest ? best
+                : new VisibleMonitor(best.source, best.monitorId, best.distanceSquared, best.priority, widest);
+        }
+    }
 }

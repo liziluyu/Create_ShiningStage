@@ -55,13 +55,12 @@ public final class CameraScene {
                        ClientCameraSources.CameraPose pose, float tick, float aspect) {
         ClientLevel level = mc.level;
         Vec3 eye = pose.position();
-        int distance = CameraRange.clamp(pose.range()) * 16;
-        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70), aspect, .05f, distance + 16);
-        PoseStack view = new PoseStack();
-        view.mulPose(new Quaternionf(pose.orientation()).conjugate());
+        CameraFrustum camera = new CameraFrustum(eye, pose.orientation(), pose.range(), aspect);
+        int distance = camera.distance;
+        Matrix4f projection = camera.projection;
+        PoseStack view = camera.view;
         Matrix4f rotation = view.last().pose();
-        Frustum frustum = new Frustum(rotation, projection);
-        frustum.prepare(eye.x, eye.y, eye.z);
+        Frustum frustum = camera.bounds;
         var entities = mc.getEntityRenderDispatcher();
         var blocks = mc.getBlockEntityRenderDispatcher();
         Camera oldCamera = entities.camera;
@@ -100,7 +99,7 @@ public final class CameraScene {
             RenderSystem.setShaderFogEnd(distance);
             RenderSystem.setShaderFogShape(FogShape.SPHERE);
 
-            var terrain = ClientCameraTerrain.visible(level, eye, distance, frustum);
+            var terrain = ClientCameraTerrain.visible(level, eye, camera);
             terrain.draw(rotation, projection, false);
             for (Entity entity : level.entitiesForRendering()) {
                 if (entity.isRemoved() || !entities.shouldRender(entity, frustum, eye.x, eye.y, eye.z)) continue;
@@ -111,7 +110,7 @@ public final class CameraScene {
                     view, buffers, entities.getPackedLightCoords(entity, tick));
             }
             for (var be : terrain.blockEntities()) {
-                if (be.isRemoved() || !frustum.isVisible(be.getRenderBoundingBox())) continue;
+                if (be.isRemoved()) continue;
                 var pos = be.getBlockPos();
                 view.pushPose();
                 view.translate(pos.getX() - eye.x, pos.getY() - eye.y, pos.getZ() - eye.z);

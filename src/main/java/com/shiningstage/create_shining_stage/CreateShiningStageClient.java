@@ -82,7 +82,7 @@ public final class CreateShiningStageClient {
         @SubscribeEvent public static void chunkLoad(ChunkEvent.Load event) {
             if (event.getLevel() instanceof ClientLevel level) {
                 ClientStageLighting.chunkChanged(level, event.getChunk().getPos());
-                ClientCameraTerrain.chunkChanged(event.getChunk().getPos());
+                ClientCameraTerrain.chunkChanged(level, event.getChunk().getPos());
             }
         }
         @SubscribeEvent public static void chunkUnload(ChunkEvent.Unload event) {

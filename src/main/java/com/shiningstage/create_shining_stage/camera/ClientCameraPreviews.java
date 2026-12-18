@@ -3,7 +3,6 @@ package com.shiningstage.create_shining_stage.camera;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -24,9 +23,9 @@ final class ClientCameraPreviews {
 
     private ClientCameraPreviews() {}
 
-    static void update(ClientLevel level, List<CameraViewing.Pose> poses) {
-        installsPerTick = poses.isEmpty() ? 0 : FarsightPreview.readsPerTick();
-        area = installsPerTick == 0 ? Set.of() : CameraViewing.footprint(poses);
+    static void update(ClientLevel level, Set<Long> visible, int readsPerTick) {
+        installsPerTick = readsPerTick;
+        area = installsPerTick == 0 ? Set.of() : visible;
         ClientCameraChunks.retainPreviews(area);
         MISSES.retainAll(area);
         READING.entrySet().removeIf(entry -> {

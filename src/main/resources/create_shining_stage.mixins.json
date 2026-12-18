@@ -23,7 +23,7 @@
     "camera.CameraLevelRendererMixin",
     "camera.CameraLightTextureMixin",
     "camera.CameraMinecraftMixin",
-    "camera.CameraContraptionRendererMixin",
+    "camera.CameraFlywheelMixin",
     "camera.ClientChunkCacheMixin",
     "camera.ClientLevelChunkRetentionMixin"
   ],

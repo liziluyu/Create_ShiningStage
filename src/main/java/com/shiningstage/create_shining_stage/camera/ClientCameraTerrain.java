@@ -1,9 +1,7 @@
 package com.shiningstage.create_shining_stage.camera;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,12 +14,13 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
@@ -45,41 +44,25 @@ import org.joml.Matrix4f;
 public final class ClientCameraTerrain {
     private static final int BUILDS_PER_FRAME = 6;
     private static final long MAX_BYTES = 128L << 20;
-    private static final Map<Long, Mesh> MESHES = new HashMap<>();
+    // Reserve metadata space even for enclosed sections that produce no vertices.
+    private static final int MESH_OVERHEAD_BYTES = 1024;
+    // Only drawing promotes a mesh. Invalidation and light updates must not keep cold entries alive.
+    private static final Long2ObjectLinkedOpenHashMap<Mesh> MESHES = new Long2ObjectLinkedOpenHashMap<>();
     private static final Map<RenderType, BufferBuilder> BUILDERS = new IdentityHashMap<>();
     // Oculus checks BLOCK by identity both when building vertices and when setting up the VAO.
     // A private format keeps the vanilla stride at both steps, including across shader toggles.
     private static final VertexFormat CAMERA_BLOCK = new VertexFormat(DefaultVertexFormat.BLOCK.getElementMapping());
     private static long bytes;
-    private static long frame;
     private static int remaining;
     private static long deadline;
 
     private ClientCameraTerrain() {}
 
-    static void retainSources(Collection<CameraSourceKey> sources) {
-        frame++;
+    static void beginFrame() {
         remaining = BUILDS_PER_FRAME;
         deadline = 0;
-        if (MESHES.isEmpty()) return;
-        // A mesh can be reused between 20 Hz captures and by another camera in the same area.
-        MESHES.values().removeIf(mesh -> {
-            if (!sources.isEmpty() && frame - mesh.lastUsed <= 120) return false;
-            mesh.close();
-            return true;
-        });
-        if (bytes > MAX_BYTES) {
-            // Retire old views before dropping nearby sections. Hash iteration would repeatedly
-            // evict the same visible mesh as soon as it was rebuilt.
-            List<Mesh> oldest = new ArrayList<>(MESHES.values());
-            oldest.sort(Comparator.comparingLong((Mesh m) -> m.lastUsed)
-                .thenComparingDouble(m -> -m.distance));
-            for (Mesh mesh : oldest) {
-                if (bytes <= MAX_BYTES) break;
-                MESHES.remove(mesh.pos.asLong());
-                mesh.close();
-            }
-        }
+        // Trim between captures, when no draw list can still reference an evicted buffer.
+        while (bytes > MAX_BYTES && !MESHES.isEmpty()) MESHES.removeFirst().close();
     }
 
     public static void release() {
@@ -110,12 +93,11 @@ public final class ClientCameraTerrain {
         if (mesh != null) mesh.dirty = true;
     }
 
-    public static void chunkChanged(ChunkPos chunk) {
-        if (MESHES.isEmpty()) return;
-        for (Mesh mesh : MESHES.values()) {
-            if (Math.abs(mesh.pos.x() - chunk.x) <= 1 && Math.abs(mesh.pos.z() - chunk.z) <= 1)
-                mesh.dirty = true;
-        }
+    public static void chunkChanged(ClientLevel level, ChunkPos chunk) {
+        if (level != Minecraft.getInstance().level) return;
+        // Only the changed column and its eight neighbours can affect cached section borders.
+        areaChanged((chunk.x - 1) << 4, level.getMinBuildHeight(), (chunk.z - 1) << 4,
+            (chunk.x + 1) << 4, level.getMaxBuildHeight() - 1, (chunk.z + 1) << 4);
     }
 
     public static void chunkRemoved(ClientLevel level, ChunkPos chunk) {
@@ -124,21 +106,25 @@ public final class ClientCameraTerrain {
             Mesh removed = MESHES.remove(SectionPos.asLong(chunk.x, y, chunk.z));
             if (removed != null) removed.close();
         }
-        chunkChanged(chunk);
+        chunkChanged(level, chunk);
     }
 
     private record Candidate(SectionPos pos, LevelChunk chunk, LevelChunkSection section, double distance) {}
 
-    static Visible visible(ClientLevel level, Vec3 eye, int distance, Frustum frustum) {
+    static Visible visible(ClientLevel level, Vec3 eye, CameraFrustum camera) {
+        int distance = camera.distance;
         List<Candidate> sections = new ArrayList<>();
         List<BlockEntity> blockEntities = new ArrayList<>();
         int min = Math.max(level.getMinSection(), SectionPos.blockToSectionCoord(eye.y - distance));
         int max = Math.min(level.getMaxSection() - 1, SectionPos.blockToSectionCoord(eye.y + distance));
         for (int x = SectionPos.blockToSectionCoord(eye.x - distance); x <= SectionPos.blockToSectionCoord(eye.x + distance); x++) {
             for (int z = SectionPos.blockToSectionCoord(eye.z - distance); z <= SectionPos.blockToSectionCoord(eye.z + distance); z++) {
+                if (!camera.intersectsColumn(level, x, z)) continue;
                 LevelChunk chunk = ClientCameraChunks.lookup(level, ChunkPos.asLong(x, z));
                 if (chunk == null) continue;
-                blockEntities.addAll(chunk.getBlockEntities().values());
+                for (BlockEntity be : chunk.getBlockEntities().values()) {
+                    if (!be.isRemoved() && camera.bounds.isVisible(be.getRenderBoundingBox())) blockEntities.add(be);
+                }
                 for (int y = min; y <= max; y++) {
                     LevelChunkSection section = chunk.getSection(level.getSectionIndexFromSectionY(y));
                     if (section.hasOnlyAir()) continue;
@@ -146,7 +132,7 @@ public final class ClientCameraTerrain {
                     AABB box = new AABB(pos.minBlockX(), pos.minBlockY(), pos.minBlockZ(),
                         pos.minBlockX() + 16, pos.minBlockY() + 16, pos.minBlockZ() + 16);
                     double d = box.distanceToSqr(eye);
-                    if (d <= (double) distance * distance && frustum.isVisible(box))
+                    if (d <= (double) distance * distance && camera.bounds.isVisible(box))
                         sections.add(new Candidate(pos, chunk, section, d));
                 }
             }
@@ -171,12 +157,11 @@ public final class ClientCameraTerrain {
                 MESHES.put(key, mesh);
                 mesh.build(level, candidate.chunk, eye);
             }
-            if (mesh != null) {
-                mesh.distance = mesh.lastUsed == frame ? Math.min(mesh.distance, candidate.distance) : candidate.distance;
-                mesh.lastUsed = frame;
-                visible.add(mesh);
-            }
+            if (mesh != null) visible.add(mesh);
         }
+        // Within one capture prefer nearby sections if the entire view cannot fit the budget.
+        for (int i = visible.size() - 1; i >= 0; i--)
+            MESHES.getAndMoveToLast(visible.get(i).pos.asLong());
         return new Visible(eye, visible, blockEntities);
     }
 
@@ -248,13 +233,13 @@ public final class ClientCameraTerrain {
         final LevelChunkSection section;
         final Map<RenderType, VertexBuffer> buffers = new IdentityHashMap<>();
         long size;
-        long lastUsed;
-        double distance;
         boolean dirty;
 
         Mesh(SectionPos pos, LevelChunkSection section) {
             this.pos = pos;
             this.section = section;
+            size = MESH_OVERHEAD_BYTES;
+            bytes += size;
         }
 
         void build(ClientLevel level, LevelChunk chunk, Vec3 eye) {
@@ -289,8 +274,10 @@ public final class ClientCameraTerrain {
                         (float) (eye.y - pos.minBlockY()), (float) (eye.z - pos.minBlockZ())));
                 var result = builder.endOrDiscardIfEmpty();
                 if (result == null) continue;
-                size += result.vertexBuffer().remaining();
-                bytes += result.vertexBuffer().remaining();
+                long bufferBytes = result.vertexBuffer().remaining();
+                if (!result.drawState().sequentialIndex()) bufferBytes += result.indexBuffer().remaining();
+                size += bufferBytes;
+                bytes += bufferBytes;
                 VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
                 buffers.put(entry.getKey(), buffer);
                 buffer.bind();

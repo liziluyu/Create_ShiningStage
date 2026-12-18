@@ -120,7 +120,7 @@ public final class ClientCameraFeeds {
         ClientCameraSources.CameraPose cameraPose = resolveSource(sourceKey);
         if (mainView)
             ClientCameraViewing.request(monitor.getMonitorId(), sourceKey, monitorDistanceSquared,
-                cameraPose, LOCAL_SOURCES.contains(sourceKey));
+                cameraPose, LOCAL_SOURCES.contains(sourceKey), key.aspect());
         if (cameraPose == null || cameraPose.range() == 0) return null;
         if (mainView) REQUESTED.add(key);
         Feed feed = FEEDS.get(key);
@@ -182,7 +182,7 @@ public final class ClientCameraFeeds {
         FAILED.retainAll(REQUESTED);
         REQUESTED.removeAll(FAILED);
         List<CameraSourceKey> cameras = ClientCameraViewing.selectSources();
-        ClientCameraTerrain.retainSources(cameras);
+        ClientCameraTerrain.beginFrame();
         if (REQUESTED.isEmpty() && FEEDS.isEmpty() && !VideoClient.hasRenderWork()) return;
         List<Target> combined = new ArrayList<>(VideoClient.select());
         List<FeedKey> active = new ArrayList<>();
@@ -262,8 +262,7 @@ public final class ClientCameraFeeds {
                 }
                 budget--;
                 prepareCameraView(minecraft, cameraPose);
-                CameraScene.render(minecraft, feed.back, observer, cameraPose, partialTick,
-                    (float) key.width() / key.height());
+                CameraScene.render(minecraft, feed.back, observer, cameraPose, partialTick, key.aspect());
                 completed.add(feed);
             }
         } finally {
@@ -307,6 +306,7 @@ public final class ClientCameraFeeds {
     }
 
     private record FeedKey(CameraSourceKey source, int width, int height) implements Target {
+        float aspect() { return (float) width / height; }
     }
 
     private static final class Feed {

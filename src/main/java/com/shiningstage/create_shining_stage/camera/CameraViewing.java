@@ -143,8 +143,8 @@ public final class CameraViewing {
                     new Snapshot(watch.level.dimension(), allowChunks, snapshotPoses));
                 if (allowChunks) {
                     // A client mask can only narrow the server's independently authorized footprint.
-                    Set<Long> requested = watch.masks.isEmpty() ? Set.of() : footprint(snapshotPoses);
-                    if (!requested.isEmpty()) requested.removeIf(key -> !watch.needs(key));
+                    Set<Long> requested = watch.masks.isEmpty() ? Set.of()
+                        : footprint(snapshotPoses, (pose, x, z) -> watch.needs(x, z));
                     CameraChunkSubscriptions.update(player, requested, serverTick);
                 }
             }
@@ -152,8 +152,13 @@ public final class CameraViewing {
         if (allowChunks) CameraChunkSubscriptions.tick(serverTick, Config.CAMERA_CHUNK_BUDGET_PER_TICK.get());
     }
 
+    @FunctionalInterface
+    interface ColumnFilter {
+        boolean includes(Pose pose, int x, int z);
+    }
+
     /** Interleave the two lenses from the centre out, deduplicating any overlap. */
-    static Set<Long> footprint(List<Pose> poses) {
+    static Set<Long> footprint(List<Pose> poses, ColumnFilter filter) {
         Set<Long> keys = new LinkedHashSet<>();
         for (int r = 0; r <= MAX_CHUNK_RADIUS; r++) {
             for (Pose pose : poses) {
@@ -161,7 +166,7 @@ public final class CameraViewing {
                 ChunkPos center = new ChunkPos(BlockPos.containing(pose.position()));
                 for (int dx = -r; dx <= r; dx++) {
                     for (int dz = -r; dz <= r; dz++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) == r)
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) == r && filter.includes(pose, center.x + dx, center.z + dz))
                             keys.add(ChunkPos.asLong(center.x + dx, center.z + dz));
                     }
                 }
@@ -342,9 +347,9 @@ public final class CameraViewing {
         List<CameraChunkMask> masks = List.of();
         Watch(ServerPlayer player) { this.player = player; this.level = player.serverLevel(); }
 
-        boolean needs(long key) {
+        boolean needs(int x, int z) {
             for (CameraChunkMask mask : masks)
-                if (mask.needs(ChunkPos.getX(key), ChunkPos.getZ(key))) return true;
+                if (mask.needs(x, z)) return true;
             return false;
         }
     }
