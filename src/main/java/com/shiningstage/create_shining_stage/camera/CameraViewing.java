@@ -8,11 +8,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.StageNetwork;
+import com.shiningstage.create_shining_stage.Config;
 import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
+import com.shiningstage.create_shining_stage.registry.StageNetwork;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+
+import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -35,8 +38,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import io.netty.handler.codec.DecoderException;
 
 /** Server-authorized camera interests. No player position changes and no chunk tickets. */
 public final class CameraViewing {
@@ -72,6 +73,7 @@ public final class CameraViewing {
                 WATCHERS.put(player.getUUID(), old);
             }
             old.monitors = List.copyOf(new LinkedHashSet<>(request.monitors()));
+            old.masks = Config.ALLOW_CAMERA_CHUNK_REQUESTS.get() ? request.masks() : List.of();
             old.lastReceived = tick;
         });
         context.setPacketHandled(true);
@@ -83,14 +85,21 @@ public final class CameraViewing {
         context.setPacketHandled(true);
     }
 
+    public static void receiveBatch(ChunkBatch batch, java.util.function.Supplier<NetworkEvent.Context> contextSupplier) {
+        NetworkEvent.Context context = contextSupplier.get();
+        context.enqueueWork(() -> ClientCameraChunks.receive(batch));
+        context.setPacketHandled(true);
+    }
+
     public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase != TickEvent.Phase.END || WATCHERS.isEmpty()) return;
+        boolean allowChunks = Config.ALLOW_CAMERA_CHUNK_REQUESTS.get();
+        int serverTick = event.getServer().getTickCount();
         Map<Source, Pose> sharedPoses = new HashMap<>();
         var iterator = WATCHERS.values().iterator();
         while (iterator.hasNext()) {
             Watch watch = iterator.next();
             ServerPlayer player = watch.player;
-            long serverTick = player.getServer().getTickCount();
             if (player.serverLevel() != watch.level || !player.isAlive()
                 || player.getServer().getPlayerList().getPlayer(player.getUUID()) != player
                 || serverTick - watch.lastReceived > 40) {
@@ -98,11 +107,13 @@ public final class CameraViewing {
                 clear(player, true);
                 continue;
             }
-            CameraChunkSubscriptions.tick(player);
+            if (!allowChunks) {
+                watch.masks = List.of();
+                CameraChunkSubscriptions.clearPlayer(player);
+            }
             if (serverTick % 5 == 0) {
                 List<Pose> snapshotPoses = new ArrayList<>();
                 Set<UUID> cameras = new LinkedHashSet<>();
-                Set<Long> candidates = new LinkedHashSet<>();
                 for (UUID monitorId : watch.monitors) {
                     MonitorBinding.Target monitor = MonitorBinding.find(watch.level, monitorId);
                     if (monitor == null || monitorPosition(watch.level, monitor).distanceToSqr(player.position()) > MONITOR_RANGE * MONITOR_RANGE) continue;
@@ -128,29 +139,35 @@ public final class CameraViewing {
                     if (pose == null) continue;
                     snapshotPoses.add(pose);
                 }
-                // Interleave both lenses, nearest ring first, so a large wall cannot starve another.
-                for (int r = 0; r <= MAX_CHUNK_RADIUS; r++) {
-                    for (Pose pose : snapshotPoses) {
-                        if (pose.range() == 0 || r > chunkRadius(pose.range())) continue;
-                        ChunkPos center = new ChunkPos(BlockPos.containing(pose.position()));
-                        for (int dx = -r; dx <= r; dx++) {
-                            for (int dz = -r; dz <= r; dz++) {
-                                if (Math.max(Math.abs(dx), Math.abs(dz)) == r)
-                                    candidates.add(ChunkPos.asLong(center.x + dx, center.z + dz));
-                            }
-                        }
-                    }
-                }
-                Set<Long> ready = CameraChunkSubscriptions.readyChunks(player, candidates);
-                boolean chunksChanged = !ready.equals(watch.desired);
-                StageNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Snapshot(watch.level.dimension(), chunksChanged,
-                    chunksChanged ? ready : Set.of(), snapshotPoses));
-                if (chunksChanged) {
-                    CameraChunkSubscriptions.update(player, ready);
-                    watch.desired = ready;
+                StageNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                    new Snapshot(watch.level.dimension(), allowChunks, snapshotPoses));
+                if (allowChunks) {
+                    // A client mask can only narrow the server's independently authorized footprint.
+                    Set<Long> requested = watch.masks.isEmpty() ? Set.of() : footprint(snapshotPoses);
+                    if (!requested.isEmpty()) requested.removeIf(key -> !watch.needs(key));
+                    CameraChunkSubscriptions.update(player, requested, serverTick);
                 }
             }
         }
+        if (allowChunks) CameraChunkSubscriptions.tick(serverTick, Config.CAMERA_CHUNK_BUDGET_PER_TICK.get());
+    }
+
+    /** Interleave the two lenses from the centre out, deduplicating any overlap. */
+    static Set<Long> footprint(List<Pose> poses) {
+        Set<Long> keys = new LinkedHashSet<>();
+        for (int r = 0; r <= MAX_CHUNK_RADIUS; r++) {
+            for (Pose pose : poses) {
+                if (pose.range() == 0 || r > chunkRadius(pose.range())) continue;
+                ChunkPos center = new ChunkPos(BlockPos.containing(pose.position()));
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) == r)
+                            keys.add(ChunkPos.asLong(center.x + dx, center.z + dz));
+                    }
+                }
+            }
+        }
+        return keys;
     }
 
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -184,7 +201,7 @@ public final class CameraViewing {
     private static void clear(ServerPlayer player, boolean hadWatch) {
         boolean subscribed = CameraChunkSubscriptions.hasSubscription(player);
         if (!hadWatch && !subscribed) return;
-        StageNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Snapshot(player.serverLevel().dimension(), true, Set.of(), List.of()));
+        StageNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Snapshot(player.serverLevel().dimension(), false, List.of()));
         CameraChunkSubscriptions.clearPlayer(player);
     }
 
@@ -257,26 +274,45 @@ public final class CameraViewing {
         return count;
     }
 
-    public record Request(List<UUID> monitors) {
+    public record Request(List<UUID> monitors, List<CameraChunkMask> masks) {
         public static void encode(Request value, FriendlyByteBuf buf) {
             buf.writeVarInt(value.monitors().size());
             value.monitors().forEach(buf::writeUUID);
+            buf.writeVarInt(value.masks().size());
+            value.masks().forEach(mask -> mask.write(buf));
         }
         public static Request decode(FriendlyByteBuf buf) {
             List<UUID> ids = new ArrayList<>();
             for (int i = count(buf, MAX_CAMERAS); i > 0; i--) ids.add(buf.readUUID());
-            return new Request(List.copyOf(ids));
+            List<CameraChunkMask> masks = new ArrayList<>();
+            for (int i = count(buf, MAX_CAMERAS); i > 0; i--) masks.add(CameraChunkMask.read(buf));
+            return new Request(List.copyOf(ids), List.copyOf(masks));
+        }
+    }
+
+    /** A batch announces the following vanilla full packets, or releases camera-only copies. */
+    public record ChunkBatch(ResourceKey<Level> dimension, boolean adding, List<Long> chunks) {
+        public static void encode(ChunkBatch value, FriendlyByteBuf buf) {
+            buf.writeResourceLocation(value.dimension().location());
+            buf.writeBoolean(value.adding());
+            buf.writeVarInt(value.chunks().size());
+            value.chunks().forEach(buf::writeLong);
+        }
+        public static ChunkBatch decode(FriendlyByteBuf buf) {
+            ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, buf.readResourceLocation());
+            boolean adding = buf.readBoolean();
+            List<Long> chunks = new ArrayList<>();
+            for (int i = count(buf, MAX_CHUNKS); i > 0; i--) chunks.add(buf.readLong());
+            return new ChunkBatch(dimension, adding, List.copyOf(chunks));
         }
     }
 
     public record Pose(UUID cameraId, Vec3 position, Quaternionf orientation, int range) {}
     private record Source(ServerLevel level, UUID cameraId) {}
-    public record Snapshot(ResourceKey<Level> dimension, boolean updateChunks, Set<Long> chunks, List<Pose> poses) {
+    public record Snapshot(ResourceKey<Level> dimension, boolean allowChunks, List<Pose> poses) {
         public static void encode(Snapshot value, FriendlyByteBuf buf) {
             buf.writeResourceLocation(value.dimension().location());
-            buf.writeBoolean(value.updateChunks());
-            buf.writeVarInt(value.chunks().size());
-            value.chunks().forEach(buf::writeLong);
+            buf.writeBoolean(value.allowChunks());
             buf.writeVarInt(value.poses().size());
             for (Pose pose : value.poses()) {
                 buf.writeUUID(pose.cameraId());
@@ -288,15 +324,13 @@ public final class CameraViewing {
         }
         public static Snapshot decode(FriendlyByteBuf buf) {
             ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, buf.readResourceLocation());
-            boolean update = buf.readBoolean();
-            Set<Long> chunks = new LinkedHashSet<>();
-            for (int i = count(buf, MAX_CHUNKS); i > 0; i--) chunks.add(buf.readLong());
+            boolean allowChunks = buf.readBoolean();
             List<Pose> poses = new ArrayList<>();
             for (int i = count(buf, MAX_CAMERAS); i > 0; i--) poses.add(new Pose(buf.readUUID(),
                 new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
                 new Quaternionf(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat()),
                 CameraRange.clamp(buf.readVarInt())));
-            return new Snapshot(dimension, update, Set.copyOf(chunks), List.copyOf(poses));
+            return new Snapshot(dimension, allowChunks, List.copyOf(poses));
         }
     }
 
@@ -305,7 +339,13 @@ public final class CameraViewing {
         final ServerLevel level;
         List<UUID> monitors = List.of();
         long lastReceived;
-        Set<Long> desired = Set.of();
+        List<CameraChunkMask> masks = List.of();
         Watch(ServerPlayer player) { this.player = player; this.level = player.serverLevel(); }
+
+        boolean needs(long key) {
+            for (CameraChunkMask mask : masks)
+                if (mask.needs(ChunkPos.getX(key), ChunkPos.getZ(key))) return true;
+            return false;
+        }
     }
 }

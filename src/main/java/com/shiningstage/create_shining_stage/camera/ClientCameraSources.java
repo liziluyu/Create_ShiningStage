@@ -2,7 +2,7 @@ package com.shiningstage.create_shining_stage.camera;
 
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
@@ -10,6 +10,7 @@ import com.simibubi.create.content.contraptions.Contraption;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
 import org.jetbrains.annotations.Nullable;
@@ -31,7 +32,10 @@ public final class ClientCameraSources {
             ? level.hasChunkAt(originalPos) && level.getBlockEntity(originalPos) instanceof CameraBlockEntity camera
                 ? camera : null
             : CameraBlockEntity.find(level, cameraId);
-        if (placed != null && placed.getBlockState().is(ModBlocks.CAMERA.get()))
+        // A disk preview may show the camera at its old position or with a stale range.
+        // Leave lens control to the current snapshot or the live contraption in that case.
+        if (placed != null && placed.getBlockState().is(ModBlocks.CAMERA.get())
+            && !ClientCameraChunks.isPreview(new ChunkPos(placed.getBlockPos()).toLong()))
             return fromPlacedCamera(placed);
 
         if (cameraId != null) {

@@ -1,12 +1,16 @@
 package com.shiningstage.create_shining_stage.camera;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.EmptyLevelChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 import net.minecraftforge.common.MinecraftForge;
@@ -14,30 +18,52 @@ import net.minecraftforge.event.level.ChunkEvent;
 
 import org.jetbrains.annotations.Nullable;
 
-/** Retains camera-view chunks alongside the player's vanilla chunk cache. */
+/** Only camera packets and explicitly read previews are owned here. Never retain the player's ring. */
 public final class ClientCameraChunks {
-    private static volatile Set<Long> desired = Set.of();
     private static final Map<Long, LevelChunk> REMOTE = new ConcurrentHashMap<>();
+    private static final Set<Long> EXPECTED = new HashSet<>();
+    private static final Set<Long> PREVIEWS = new HashSet<>();
     @Nullable private static volatile ClientLevel owner;
 
     private ClientCameraChunks() {}
 
-    /** Replaces the camera footprint. Called before the corresponding full chunk packets arrive. */
-    public static void update(Set<Long> chunkKeys) {
-        ClientLevel current = net.minecraft.client.Minecraft.getInstance().level;
-        if (owner != current) {
-            releaseAll();
-            owner = current;
+    static void receive(CameraViewing.ChunkBatch batch) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !batch.dimension().equals(level.dimension())) return;
+        bind(level);
+        if (batch.adding()) {
+            EXPECTED.addAll(batch.chunks());
+        } else {
+            for (long key : batch.chunks()) {
+                EXPECTED.remove(key);
+                // Farsight may have cached this packet since the original disk miss.
+                ClientCameraPreviews.invalidateMiss(key);
+                if (!PREVIEWS.contains(key)) release(key);
+            }
         }
-        Set<Long> next = Set.copyOf(chunkKeys);
-        for (long key : Set.copyOf(REMOTE.keySet())) {
-            if (!next.contains(key)) release(key, REMOTE.get(key));
-        }
-        desired = next;
     }
 
-    public static boolean contains(int x, int z) {
-        return desired.contains(ChunkPos.asLong(x, z));
+    /** Vanilla's ring also contains chunks retained by Farsight. The mixin only fills null results. */
+    @Nullable
+    static LevelChunk lookup(ClientLevel level, long key) {
+        LevelChunk chunk = level.getChunkSource().getChunk(ChunkPos.getX(key), ChunkPos.getZ(key), ChunkStatus.FULL, false);
+        return chunk instanceof EmptyLevelChunk ? null : chunk;
+    }
+
+    static boolean needsServer(ClientLevel level, long key) {
+        LevelChunk chunk = lookup(level, key);
+        if (chunk == null) return ClientCameraPreviews.missed(key);
+        // Renew existing server copies without asking for a second full packet.
+        return chunk == REMOTE.get(key) && !PREVIEWS.contains(key);
+    }
+
+    static boolean isPreview(long key) {
+        return PREVIEWS.contains(key);
+    }
+
+    /** Called on the client thread just before decoding a vanilla chunk packet. */
+    public static boolean takeIncoming(ClientLevel level, int x, int z) {
+        return level == owner && EXPECTED.remove(ChunkPos.asLong(x, z));
     }
 
     @Nullable
@@ -48,74 +74,74 @@ public final class ClientCameraChunks {
         return chunk != null && chunk.getLevel() == level ? chunk : null;
     }
 
-    /** Retain a chunk as the native ring drops or overwrites it. */
-    public static void retain(LevelChunk chunk) {
-        if (chunk.getLevel() != owner) return;
-        long key = chunk.getPos().toLong();
-        if (!desired.contains(key)) return;
-        LevelChunk previous = REMOTE.get(key);
-        if (previous != null && previous != chunk) previous.clearAllBlockEntities();
-        REMOTE.put(key, chunk);
-    }
-
-    /** Store the freshly decoded remote chunk before vanilla load callbacks inspect the level. */
     public static void put(ClientLevel level, LevelChunk chunk) {
         bind(level);
-        REMOTE.put(chunk.getPos().toLong(), chunk);
+        long key = chunk.getPos().toLong();
+        LevelChunk old = REMOTE.put(key, chunk);
+        if (old != null && old != chunk) old.clearAllBlockEntities();
+        PREVIEWS.remove(key);
     }
 
-    /** A desired chunk has moved back into the native player ring; discard any stale retained copy. */
-    public static void nativeArrived(ClientLevel level, LevelChunk nativeChunk) {
+    /** Decode a cached packet through vanilla so light and block entity handling stay consistent. */
+    static boolean installPreview(ClientLevel level, long key, ClientboundLevelChunkWithLightPacket packet) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || packet.getX() != ChunkPos.getX(key) || packet.getZ() != ChunkPos.getZ(key)
+            || lookup(level, key) != null || EXPECTED.contains(key)) return false;
         bind(level);
-        long key = nativeChunk.getPos().toLong();
-        LevelChunk retained = REMOTE.get(key);
-        if (retained == nativeChunk) {
-            REMOTE.remove(key);
-        } else if (retained != null) {
-            REMOTE.remove(key);
-            // The native replacement is also registered by Sodium's regular packet callback.
-            // Do not run a coordinate-wide unload after the new native chunk has loaded: that would
-            // clear its light and renderer state. This is only a detached duplicate object now.
-            retained.clearAllBlockEntities();
+        EXPECTED.add(key);
+        try {
+            connection.handleLevelChunkWithLight(packet);
+            if (!REMOTE.containsKey(key)) return false;
+            PREVIEWS.add(key);
+            return true;
+        } catch (RuntimeException failure) {
+            release(key);
+            return false;
+        } finally {
+            EXPECTED.remove(key);
         }
     }
 
-    public static boolean shouldRetainOnUnload(LevelChunk chunk) {
-        return REMOTE.get(chunk.getPos().toLong()) == chunk && desired.contains(chunk.getPos().toLong());
+    static void retainPreviews(Set<Long> next) {
+        for (long key : Set.copyOf(PREVIEWS)) {
+            if (!next.contains(key)) release(key);
+        }
+    }
+
+    /** A regular chunk packet takes priority. Never unload its new light or renderer state. */
+    public static void nativeArrived(ClientLevel level, LevelChunk nativeChunk) {
+        if (owner != level) return;
+        long key = nativeChunk.getPos().toLong();
+        if (REMOTE.get(key) == nativeChunk) return;
+        ClientCameraPreviews.invalidateMiss(key);
+        LevelChunk old = REMOTE.remove(key);
+        PREVIEWS.remove(key);
+        if (old != null) old.clearAllBlockEntities();
     }
 
     public static void clear() {
-        releaseAll();
-        desired = Set.of();
+        EXPECTED.clear();
+        for (long key : Set.copyOf(REMOTE.keySet())) release(key);
+        PREVIEWS.clear();
         owner = null;
-    }
-
-    /** Preserve currently loaded desired chunks before the native ring is moved or resized. */
-    public static void retainDesiredChunks(ClientLevel level) {
-        for (long key : desired) {
-            ChunkPos pos = new ChunkPos(key);
-            LevelChunk chunk = level.getChunkSource().getChunk(pos.x, pos.z, ChunkStatus.FULL, false);
-            if (chunk != null) retain(chunk);
-        }
     }
 
     private static void bind(ClientLevel level) {
         if (owner != level) {
-            releaseAll();
+            clear();
             owner = level;
         }
     }
 
-    private static void releaseAll() {
-        for (long key : Set.copyOf(REMOTE.keySet())) release(key, REMOTE.get(key));
-        REMOTE.clear();
-    }
-
-    private static void release(long key, @Nullable LevelChunk chunk) {
-        if (chunk == null || REMOTE.get(key) != chunk) return;
-        REMOTE.remove(key);
-        if (owner == null || isNative(owner, chunk)) return;
+    private static void release(long key) {
+        PREVIEWS.remove(key);
+        LevelChunk chunk = REMOTE.remove(key);
+        if (chunk == null || owner == null) return;
         ClientLevel releasingLevel = owner;
+        if (lookup(releasingLevel, key) != null) {
+            chunk.clearAllBlockEntities();
+            return;
+        }
         MinecraftForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
         releasingLevel.unload(chunk);
         releasingLevel.queueLightUpdate(() -> {
@@ -132,10 +158,5 @@ public final class ClientCameraChunks {
                 engine.updateSectionStatus(net.minecraft.core.SectionPos.of(pos, section), true);
             }
         });
-    }
-
-    private static boolean isNative(ClientLevel level, LevelChunk chunk) {
-        ChunkPos pos = chunk.getPos();
-        return level.getChunkSource().getChunk(pos.x, pos.z, ChunkStatus.FULL, false) == chunk;
     }
 }

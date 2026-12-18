@@ -1,20 +1,40 @@
 package com.shiningstage.create_shining_stage;
 
 import com.mojang.logging.LogUtils;
+
 import com.shiningstage.create_shining_stage.camera.CameraBlock;
+import com.shiningstage.create_shining_stage.camera.CameraChunkSubscriptions;
 import com.shiningstage.create_shining_stage.camera.CameraClientConfig;
 import com.shiningstage.create_shining_stage.camera.CameraEntityTracking;
 import com.shiningstage.create_shining_stage.camera.CameraViewing;
 import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
-import com.shiningstage.create_shining_stage.compat.LimitlessConcertCompat;
+import com.shiningstage.create_shining_stage.compat.ywzj_midi.LimitlessConcertCompat;
+import com.shiningstage.create_shining_stage.datagen.ShiningStageRecipeProvider;
+import com.shiningstage.create_shining_stage.lighting.StageLightingSettings;
+import com.shiningstage.create_shining_stage.microphone.MicrophoneMovementBehaviour;
 import com.shiningstage.create_shining_stage.monitor.MonitorMovingInteractionBehaviour;
 import com.shiningstage.create_shining_stage.monitor.MonitorTopologyLifecycle;
+import com.shiningstage.create_shining_stage.pole.PoleModelProvider;
+import com.shiningstage.create_shining_stage.position_zero.PositionZeroItemPolicy;
+import com.shiningstage.create_shining_stage.redstone.StageRedstoneNetwork;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModCreativeTabs;
+import com.shiningstage.create_shining_stage.registry.ModItems;
+import com.shiningstage.create_shining_stage.registry.ModMenuTypes;
+import com.shiningstage.create_shining_stage.registry.StageNetwork;
 import com.shiningstage.create_shining_stage.set_top_box.SpeakerRoutes;
 import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
+import com.shiningstage.create_shining_stage.sound.SoundRelayHandler;
+import com.shiningstage.create_shining_stage.speaker.SpeakerMovementBehaviour;
+import com.shiningstage.create_shining_stage.speaker.SpeakerMovingInteractionBehaviour;
+import com.shiningstage.create_shining_stage.truss.TrussBlock;
+
 import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
-import com.simibubi.create.api.contraption.BlockMovementChecks;
 import com.simibubi.create.api.contraption.BlockMovementChecks.CheckResult;
+import com.simibubi.create.api.contraption.BlockMovementChecks;
+
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.data.event.GatherDataEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -22,6 +42,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+
 import org.slf4j.Logger;
 
 @Mod(CreateShiningStage.MOD_ID)
@@ -45,6 +66,9 @@ public final class CreateShiningStage {
         bus.addListener(PositionZeroItemPolicy::onConfigReloading);
         bus.addListener(StageLightingSettings::onConfigLoading);
         bus.addListener(StageLightingSettings::onConfigReloading);
+        bus.addListener(VideoNetwork::onConfigReloading);
+        MinecraftForge.EVENT_BUS.addListener(VideoNetwork::onServerStarting);
+        MinecraftForge.EVENT_BUS.addListener(VideoNetwork::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(SoundRelayHandler::onAtPosition);
         MinecraftForge.EVENT_BUS.addListener(SoundRelayHandler::onAtEntity);
         MinecraftForge.EVENT_BUS.addListener(StageRedstoneNetwork::onNeighborNotify);
@@ -60,6 +84,7 @@ public final class CreateShiningStage {
         MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, CameraBlock::validatePlacement);
         MinecraftForge.EVENT_BUS.addListener(CameraEntityTracking::onEntityLeave);
         MinecraftForge.EVENT_BUS.addListener(CameraViewing::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(CameraChunkSubscriptions::onChunkUnload);
         MinecraftForge.EVENT_BUS.addListener(CameraViewing::onLogout);
         MinecraftForge.EVENT_BUS.addListener(CameraViewing::onChangedDimension);
         MinecraftForge.EVENT_BUS.addListener(CameraViewing::onClone);

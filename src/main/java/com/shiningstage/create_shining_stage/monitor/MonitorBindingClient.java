@@ -1,7 +1,7 @@
 package com.shiningstage.create_shining_stage.monitor;
 
-import com.shiningstage.create_shining_stage.ModBlocks;
 import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 

@@ -5,9 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "create_shining_stage.refmap.json",
   "mixins": [
-    "BlockEntityTypeAccessor",
-    "LimitlessConcertNoteMixin",
-    "LimitlessConcertVolumeMixin",
+    "truss.BlockEntityTypeAccessor",
+    "ywzj_midi.LimitlessConcertNoteMixin",
+    "ywzj_midi.LimitlessConcertVolumeMixin",
     "camera.CameraChunkMapMixin",
     "camera.ChunkMapTrackedEntityMixin",
     "camera.ContraptionUpdateTagsMixin",
@@ -16,17 +16,15 @@
     "camera.CameraCloneMixin"
   ],
   "client": [
-    "ClientBlockLightEngineMixin",
-    "ClientLightEngineMixin",
-    "ContraptionMixin",
+    "lighting.ClientBlockLightEngineMixin",
+    "lighting.ClientLightEngineMixin",
+    "spotlight.ContraptionMixin",
     "camera.CameraGameRendererMixin",
     "camera.CameraLevelRendererMixin",
     "camera.CameraLightTextureMixin",
     "camera.CameraMinecraftMixin",
     "camera.CameraContraptionRendererMixin",
     "camera.ClientChunkCacheMixin",
-    "camera.CameraClientPacketMixin",
-    "camera.ClientChunkStorageMixin",
     "camera.ClientLevelChunkRetentionMixin"
   ],
   "injectors": {"defaultRequire": 1}

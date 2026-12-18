@@ -81,9 +81,12 @@ final class SpeakerAudio {
         }
     }
 
-    static void reset() {
+    static void stopStreams() {
         SESSIONS.values().forEach(Session::close);
         SESSIONS.clear();
+    }
+
+    static void clearRoutes() {
         ROUTES.clear();
     }
 

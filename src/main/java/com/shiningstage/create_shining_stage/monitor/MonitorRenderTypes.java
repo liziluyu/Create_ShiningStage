@@ -6,16 +6,14 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
-import com.shiningstage.create_shining_stage.client.beam.BeamShaders;
+import com.shiningstage.create_shining_stage.client.BeamShaders;
+import com.shiningstage.create_shining_stage.compat.oculus.OculusCompat;
 
 import net.minecraft.client.renderer.RenderType;
-
-import net.minecraftforge.fml.ModList;
 
 /** The same colortex0 route as the stage lights, with depth writes for the screen surface. */
 public final class MonitorRenderTypes extends RenderType {
     static final RenderType BLANK = createScreenType(() -> 0);
-    private static boolean shadowApi = ModList.get().isLoaded("oculus") || ModList.get().isLoaded("iris");
 
     private MonitorRenderTypes() {
         super("monitor", DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS,
@@ -35,18 +33,6 @@ public final class MonitorRenderTypes extends RenderType {
     }
 
     static boolean inShadowPass() {
-        if (!shadowApi) return false;
-        try {
-            return Shadows.active();
-        } catch (LinkageError incompatibleVersion) {
-            shadowApi = false;
-            return false;
-        }
-    }
-
-    private static class Shadows {
-        static boolean active() {
-            return net.irisshaders.iris.shadows.ShadowRenderingState.areShadowsCurrentlyBeingRendered();
-        }
+        return OculusCompat.inShadowPass();
     }
 }

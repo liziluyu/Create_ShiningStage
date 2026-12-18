@@ -22,7 +22,7 @@ import com.google.gson.stream.JsonReader;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
 
-/** Public video pages only. Signed CDN addresses stay local to the consenting client. */
+/** Public video pages only. Signed CDN addresses stay local to each client. */
 final class BilibiliVideo {
     private static final Pattern STATE = Pattern.compile("window\\.__INITIAL_STATE__\\s*=\\s*(?=\\{)");
     private static final Pattern PLAY_INFO = Pattern.compile("window\\.__playinfo__\\s*=\\s*(?=\\{)");

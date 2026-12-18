@@ -17,7 +17,9 @@ import com.shiningstage.create_shining_stage.monitor.MonitorResolution;
 import com.shiningstage.create_shining_stage.monitor.MonitorResolution.AllocationSize;
 import com.shiningstage.create_shining_stage.monitor.MonitorResolution.Target;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
+
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -29,7 +31,9 @@ public final class VideoClient {
     private record Key(UUID id, int width, int height) implements Target {}
     private record View(UUID monitor, double distance) {}
     private record Entry(VideoState state, long received) {}
-    private static final Set<String> TRUSTED = new HashSet<>();
+    private static VideoPolicy policy;
+    private static boolean canControl;
+    private static boolean warningPending;
     private static final Map<UUID, Entry> STATES = new HashMap<>();
     private static final Map<UUID, View> VISIBLE = new HashMap<>();
     private static final Set<Key> REQUESTS = new HashSet<>();
@@ -41,13 +45,22 @@ public final class VideoClient {
     private static long lastWatch;
     private static boolean calibrated;
 
-    static boolean trusted(String url) { return TRUSTED.contains(VideoState.host(url)); }
-    static void trust(String url) {
-        String host = VideoState.host(url);
-        if (!host.isEmpty()) {
-            TRUSTED.add(host);
-            NOTIFIED.removeIf(id -> state(id) != null && host.equals(VideoState.host(state(id).url())));
-        }
+    static void configure(VideoNetwork.Settings settings) {
+        warningPending = settings.policy().level() == 0 && (warningPending || settings.warn());
+        if (settings.policy().equals(policy)) return;
+        policy = settings.policy();
+        canControl = false;
+        // Do not let an old lease or a cached revision keep a newly restricted source playing.
+        if (Minecraft.getInstance().screen instanceof SetTopBoxScreen box) box.policyChanged();
+        clearPlayback();
+    }
+
+    static boolean canControl() {
+        return policy != null && canControl;
+    }
+
+    static boolean allows(String url) {
+        return policy != null && policy.allows(url);
     }
 
     static CompletableFuture<Long> probe(String url) {
@@ -79,16 +92,16 @@ public final class VideoClient {
             clockOffset = packet.now() - now + (packet.sent() == 0 ? 0 : roundTrip / 2);
             calibrated = true;
         }
+        canControl = packet.canControl();
         VideoState next = packet.state() == null ? state(packet.id()) : packet.state();
         if (next == null) return;
+        if (packet.state() != null && next.durationMs() > 0 && !allows(next.url()))
+            next = VideoState.empty(next.revision());
         VideoState old = state(packet.id());
         if (old == null || !old.url().equals(next.url())) NOTIFIED.remove(packet.id());
         STATES.put(packet.id(), new Entry(next, now));
-        if (packet.open() != null) {
-            mc.setScreen(new SetTopBoxScreen(packet.open(), packet.id(), packet.editable()));
-        } else if (next.durationMs() > 0 && !trusted(next.url()) && mc.player != null && NOTIFIED.add(packet.id())) {
-            mc.player.displayClientMessage(Component.translatable("gui.create_shining_stage.video.inspect"), true);
-        }
+        if (packet.open() != null)
+            mc.setScreen(new SetTopBoxScreen(packet.open(), packet.id(), packet.box()));
     }
 
     static void control(BlockPos pos, UUID id, long revision, VideoNetwork.Action action, String url, long value) {
@@ -135,13 +148,18 @@ public final class VideoClient {
 
     static boolean playable(UUID id) {
         Entry entry = STATES.get(id);
-        return entry != null && VideoState.localTime() - entry.received < 6000
-            && entry.state.durationMs() > 0 && trusted(entry.state.url());
+        return entry != null && VideoState.localTime() - entry.received < 6000 && entry.state.durationMs() > 0;
     }
 
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
+        if (warningPending && mc.screen == null) {
+            warningPending = false;
+            mc.getToasts().addToast(SystemToast.multiline(mc, SystemToast.SystemToastIds.PERIODIC_NOTIFICATION,
+                Component.translatable("gui.create_shining_stage.video.unrestricted_title"),
+                Component.translatable("gui.create_shining_stage.video.unrestricted")));
+        }
         long now = VideoState.localTime();
         SpeakerAudio.tick(mc, now);
         if (lastWatch != 0 && now - lastWatch < 2000) return;
@@ -256,23 +274,30 @@ public final class VideoClient {
         void close() { if (decoder != null) decoder.close(); }
     }
 
-    public static void reset() {
-        SpeakerAudio.reset();
+    private static void clearPlayback() {
+        SpeakerAudio.stopStreams();
         SESSIONS.values().forEach(Session::close);
         SESSIONS.clear();
         SURFACES.values().forEach(surface -> surface.close());
         SURFACES.clear();
-        REQUESTS.clear();
-        VISIBLE.clear();
-        WATCHING.clear();
         STATES.clear();
         NOTIFIED.clear();
         lastWatch = 0;
+    }
+
+    public static void reset() {
+        clearPlayback();
+        SpeakerAudio.clearRoutes();
+        REQUESTS.clear();
+        VISIBLE.clear();
+        WATCHING.clear();
         calibrated = false;
     }
 
     public static void disconnect() {
-        TRUSTED.clear();
+        policy = null;
+        canControl = false;
+        warningPending = false;
         reset();
         BilibiliVideo.disconnect();
     }

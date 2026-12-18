@@ -5,7 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;

@@ -28,7 +28,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
@@ -137,7 +136,7 @@ public final class ClientCameraTerrain {
         int max = Math.min(level.getMaxSection() - 1, SectionPos.blockToSectionCoord(eye.y + distance));
         for (int x = SectionPos.blockToSectionCoord(eye.x - distance); x <= SectionPos.blockToSectionCoord(eye.x + distance); x++) {
             for (int z = SectionPos.blockToSectionCoord(eye.z - distance); z <= SectionPos.blockToSectionCoord(eye.z + distance); z++) {
-                LevelChunk chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
+                LevelChunk chunk = ClientCameraChunks.lookup(level, ChunkPos.asLong(x, z));
                 if (chunk == null) continue;
                 blockEntities.addAll(chunk.getBlockEntities().values());
                 for (int y = min; y <= max; y++) {

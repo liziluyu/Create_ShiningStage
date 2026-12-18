@@ -8,7 +8,8 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 import com.shiningstage.create_shining_stage.camera.CameraBlock;
-import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
@@ -16,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+
 import org.jetbrains.annotations.Nullable;
 
 public final class SetTopBoxBlockEntity extends SmartBlockEntity {

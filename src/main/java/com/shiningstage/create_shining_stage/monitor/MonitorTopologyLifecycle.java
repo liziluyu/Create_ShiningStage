@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;

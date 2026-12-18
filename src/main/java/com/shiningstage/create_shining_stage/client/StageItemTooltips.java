@@ -1,14 +1,16 @@
 package com.shiningstage.create_shining_stage.client;
 
 import com.shiningstage.create_shining_stage.CreateShiningStage;
+import com.shiningstage.create_shining_stage.compat.ae2.Ae2Compat;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -25,7 +27,7 @@ public final class StageItemTooltips {
 
         for (int line = 1; line <= 3; line++) {
             // Keep the optional integration hint within the same three-line limit.
-            if (id.getPath().equals("truss") && line == 3 && !ModList.get().isLoaded("ae2")) continue;
+            if (id.getPath().equals("truss") && line == 3 && !Ae2Compat.isLoaded()) continue;
             String key = "tooltip." + id.getNamespace() + "." + id.getPath() + "." + line;
             if (I18n.exists(key)) {
                 event.getToolTip().add(Component.translatable(key).withStyle(ChatFormatting.GRAY));

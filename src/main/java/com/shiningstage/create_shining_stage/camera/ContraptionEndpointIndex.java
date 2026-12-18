@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;

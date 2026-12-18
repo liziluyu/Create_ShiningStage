@@ -2,15 +2,15 @@ package com.shiningstage.create_shining_stage.monitor;
 
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
-import net.minecraft.server.level.ServerPlayer;
 
 import com.simibubi.create.api.behaviour.interaction.MovingInteractionBehaviour;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;

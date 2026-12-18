@@ -4,13 +4,12 @@ import java.util.ArrayList;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
-import com.shiningstage.create_shining_stage.ModBlocks;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 import com.shiningstage.create_shining_stage.set_top_box.VideoNetwork;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
-
 import net.createmod.catnip.placement.IPlacementHelper;
 import net.createmod.catnip.placement.PlacementHelpers;
 import net.createmod.catnip.placement.PlacementOffset;

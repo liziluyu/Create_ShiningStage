@@ -15,6 +15,11 @@ public record VideoState(String url, long durationMs, long offsetMs, long anchor
     static long localTime() { return System.nanoTime() / 1_000_000L; }
     static long now() { return ORIGIN + localTime(); }
 
+    /** Keep optimistic locking intact when the current source is hidden by the server policy. */
+    static VideoState empty(long revision) {
+        return revision == 0 ? EMPTY : new VideoState("", 0, 0, 0, false, false, revision);
+    }
+
     static String host(String url) {
         if (url.length() > 2048) return "";
         try {
@@ -71,6 +76,7 @@ public record VideoState(String url, long durationMs, long offsetMs, long anchor
     static VideoState read(CompoundTag tag) {
         String url = tag.getString("Url");
         long duration = tag.getLong("Duration");
+        if (url.isEmpty() && duration == 0) return empty(tag.getLong("Revision"));
         if (host(url).isEmpty() || duration < 1 || duration > MAX_DURATION) return EMPTY;
         return new VideoState(url, duration, Math.max(0L, Math.min(tag.getLong("Offset"), duration)),
             Math.max(0, tag.getLong("Anchor")), tag.getBoolean("Playing"),

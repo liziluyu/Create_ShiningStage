@@ -1,24 +1,38 @@
 package com.shiningstage.create_shining_stage;
 
+import com.shiningstage.create_shining_stage.camera.ClientCameraFeeds;
+import com.shiningstage.create_shining_stage.camera.ClientCameraTerrain;
+import com.shiningstage.create_shining_stage.camera.ClientCameraViewing;
+import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineRenderer;
+import com.shiningstage.create_shining_stage.cold_spark_machine.ColdSparkMachineScreen;
+import com.shiningstage.create_shining_stage.lighting.ClientStageLighting;
+import com.shiningstage.create_shining_stage.lighting.StageLightingSettings;
+import com.shiningstage.create_shining_stage.monitor.MonitorBindingOutliner;
+import com.shiningstage.create_shining_stage.monitor.MonitorRenderer;
+import com.shiningstage.create_shining_stage.position_zero.PositionZeroItemPolicy;
+import com.shiningstage.create_shining_stage.position_zero.PositionZeroRenderer;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModMenuTypes;
+import com.shiningstage.create_shining_stage.set_top_box.VideoClient;
+import com.shiningstage.create_shining_stage.speaker.SpeakerBindingOutliner;
+import com.shiningstage.create_shining_stage.spotlight.SpotlightModel;
+import com.shiningstage.create_shining_stage.spotlight.SpotlightRenderer;
+import com.shiningstage.create_shining_stage.stage_light.StageLightModel;
+
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.ModelEvent;
-import com.shiningstage.create_shining_stage.set_top_box.VideoClient;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import com.shiningstage.create_shining_stage.camera.ClientCameraFeeds;
-import com.shiningstage.create_shining_stage.camera.ClientCameraViewing;
-import com.shiningstage.create_shining_stage.camera.ClientCameraTerrain;
-import com.shiningstage.create_shining_stage.monitor.MonitorBindingOutliner;
-import com.shiningstage.create_shining_stage.monitor.MonitorRenderer;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 /** Forge client-only lifecycle and renderer registration. */
 @Mod.EventBusSubscriber(modid = CreateShiningStage.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)

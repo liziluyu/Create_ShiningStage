@@ -16,19 +16,23 @@ import net.minecraft.network.chat.Component;
 final class SetTopBoxScreen extends VideoPopupScreen {
     final UUID id;
     private final BlockPos pos;
-    private final boolean editable;
+    private final boolean box;
     private EditBox address;
-    private Button parse, pause, restart, repeat, trust;
+    private Button parse, pause, restart, repeat;
     private CompletableFuture<Long> probe;
     private Component status = Component.empty();
     private Timeline timeline;
     private String shownUrl = "";
 
-    SetTopBoxScreen(BlockPos pos, UUID id, boolean editable) {
+    SetTopBoxScreen(BlockPos pos, UUID id, boolean box) {
         super(Component.translatable("block.create_shining_stage.set_top_box"), 188);
         this.pos = pos;
         this.id = id;
-        this.editable = editable;
+        this.box = box;
+    }
+
+    private boolean editable() {
+        return box && VideoClient.canControl();
     }
 
     private static Component label(String key, Object... args) {
@@ -45,7 +49,7 @@ final class SetTopBoxScreen extends VideoPopupScreen {
         address.setValue(url);
         address.setHint(Component.literal("https://…"));
         address.setCursorPosition(0);
-        address.setHighlightPos(editable ? url.length() : 0);
+        address.setHighlightPos(editable() ? url.length() : 0);
         addRenderableWidget(address);
         parse = button("parse", 236, 42, 56, this::parse);
         timeline = addRenderableWidget(new Timeline(left + 12, top + 109));
@@ -58,11 +62,7 @@ final class SetTopBoxScreen extends VideoPopupScreen {
             VideoState current = VideoClient.state(id);
             if (current != null) send(VideoNetwork.Action.LOOP, current.loop() ? 0 : 1);
         });
-        trust = button("trust", 196, 79, 96, () -> {
-            VideoClient.trust(shownUrl);
-            refresh();
-        });
-        if (editable) setInitialFocus(address);
+        if (editable()) setInitialFocus(address);
         refresh();
     }
 
@@ -73,7 +73,7 @@ final class SetTopBoxScreen extends VideoPopupScreen {
 
     private void parse() {
         VideoState current = VideoClient.state(id);
-        if (current == null || probe != null || !editable) return;
+        if (current == null || probe != null || !editable()) return;
         String entered = address.getValue().strip();
         boolean bilibili = BilibiliPage.isSite(entered);
         BilibiliPage page = bilibili ? BilibiliPage.parse(entered) : null;
@@ -86,19 +86,25 @@ final class SetTopBoxScreen extends VideoPopupScreen {
             status = label("invalid");
             return;
         }
+        if (!VideoClient.allows(url)) {
+            status = label("restricted");
+            return;
+        }
         status = label(bilibili ? "bili_parsing" : "parsing");
-        probe = VideoClient.probe(url);
+        var pending = VideoClient.probe(url);
+        probe = pending;
         refresh();
         var client = minecraft;
-        probe.whenComplete((duration, failure) -> client.execute(() -> {
-            if (client.screen != this) return;
+        pending.whenComplete((duration, failure) -> client.execute(() -> {
+            if (client.screen != this || probe != pending) return;
             probe = null;
             VideoState state = VideoClient.state(id);
-            if (failure != null) status = probeError(failure, bilibili);
+            if (!editable()) status = label("no_permission");
+            else if (!VideoClient.allows(url)) status = label("restricted");
+            else if (failure != null) status = probeError(failure, bilibili);
             else if (state == null || state.revision() != current.revision()) status = label("changed");
             else {
                 if (bilibili) address.setValue(url);
-                VideoClient.trust(url);
                 VideoClient.control(pos, id, state.revision(), VideoNetwork.Action.LOAD, url, duration);
                 status = Component.empty();
             }
@@ -131,7 +137,7 @@ final class SetTopBoxScreen extends VideoPopupScreen {
 
     private void send(VideoNetwork.Action action, long value) {
         VideoState state = VideoClient.state(id);
-        if (editable && state != null && state.durationMs() > 0 && probe == null)
+        if (editable() && state != null && state.durationMs() > 0 && probe == null)
             VideoClient.control(pos, id, state.revision(), action, "", value);
     }
 
@@ -142,18 +148,17 @@ final class SetTopBoxScreen extends VideoPopupScreen {
     private void refresh() {
         VideoState state = VideoClient.state(id);
         boolean ready = state != null && state.durationMs() > 0;
-        boolean enabled = editable && state != null && probe == null;
+        boolean enabled = editable() && state != null && probe == null;
         address.setEditable(enabled);
         parse.active = enabled;
         timeline.visible = pause.visible = restart.visible = repeat.visible = ready;
         timeline.active = pause.active = restart.active = repeat.active = enabled && ready;
-        trust.visible = ready && !VideoClient.trusted(state.url());
+        if (state != null && !shownUrl.equals(state.url())) {
+            if (!editable() || address.getValue().equals(shownUrl)) address.setValue(state.url());
+            shownUrl = state.url();
+            timeline.dragging = false;
+        }
         if (ready) {
-            if (!shownUrl.equals(state.url())) {
-                if (!editable || address.getValue().equals(shownUrl)) address.setValue(state.url());
-                shownUrl = state.url();
-                timeline.dragging = false;
-            }
             timeline.sync(state);
             pause.setMessage(label(running(state) ? "pause" : "play"));
             repeat.setMessage(label(state.loop() ? "loop" : "once"));
@@ -164,30 +169,34 @@ final class SetTopBoxScreen extends VideoPopupScreen {
         address.tick();
         refresh();
     }
+
+    void policyChanged() {
+        if (probe != null) {
+            var pending = probe;
+            probe = null;
+            pending.cancel(true);
+        }
+        status = Component.empty();
+    }
+
     @Override public void removed() {
-        if (probe != null) probe.cancel(true);
+        policyChanged();
         super.removed();
     }
 
     @Override public void renderBackground(GuiGraphics g) {
         super.renderBackground(g);
         g.drawString(font, label("address"), left + 12, top + 30, WHITE, false);
-        Component mode = label(editable ? "shared" : "readonly");
+        Component mode = label(editable() ? "shared" : "readonly");
         g.drawString(font, mode, left + WIDTH - 12 - font.width(mode), top + 30, GRAY, false);
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float delta) {
         renderBackground(g);
         super.render(g, mx, my, delta);
-        boolean bilibili = BilibiliPage.isSite(trust.visible ? shownUrl : address.getValue().strip());
-        if (trust.visible) {
-            g.drawString(font, font.plainSubstrByWidth(VideoState.host(shownUrl), 280),
-                left + 12, top + 68, YELLOW, false);
-            drawWrapped(g, label(bilibili ? "bili_privacy" : "privacy"), left + 12, top + 80, 180, YELLOW);
-        } else {
-            String hint = !editable ? "viewer" : bilibili ? "bili_hint" : "hint";
-            drawWrapped(g, label(hint), left + 12, top + 69, 280, GRAY);
-        }
+        boolean bilibili = BilibiliPage.isSite(address.getValue().strip());
+        String hint = !editable() ? "viewer" : bilibili ? "bili_hint" : "hint";
+        drawWrapped(g, label(hint), left + 12, top + 69, 280, GRAY);
         if (!timeline.visible) g.drawCenteredString(font, label("empty"), left + WIDTH / 2, top + 124, GRAY);
         drawWrapped(g, status, left + 12, top + 162, 280, probe == null ? RED : WHITE);
     }

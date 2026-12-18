@@ -7,7 +7,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
-import com.shiningstage.create_shining_stage.SpotlightRenderer;
+
+import com.shiningstage.create_shining_stage.spotlight.SpotlightRenderer;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;

@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 /** Shared non-pausing panel for the set-top-box controls. */
 abstract class VideoPopupScreen extends Screen {
     protected static final int WIDTH = 304;
-    protected static final int WHITE = 0xFFFFFF, GRAY = 0xAAAAAA, YELLOW = 0xFFFF55, RED = 0xFF5555;
+    protected static final int WHITE = 0xFFFFFF, GRAY = 0xAAAAAA, RED = 0xFF5555;
     private final int panelHeight;
     protected int left, top;
 

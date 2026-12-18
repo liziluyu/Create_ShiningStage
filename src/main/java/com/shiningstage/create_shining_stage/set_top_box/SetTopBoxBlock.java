@@ -1,16 +1,16 @@
 package com.shiningstage.create_shining_stage.set_top_box;
 
-import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
-import com.shiningstage.create_shining_stage.ModBlocks;
-import com.shiningstage.create_shining_stage.SpeakerBindingNbt;
 import com.shiningstage.create_shining_stage.camera.CameraBlock;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
+import com.shiningstage.create_shining_stage.speaker.SpeakerBindingNbt;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.content.equipment.wrench.WrenchItem;
 import com.simibubi.create.foundation.block.IBE;
-
 import net.createmod.catnip.math.VoxelShaper;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -33,6 +33,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
 import org.jetbrains.annotations.Nullable;
 
 public class SetTopBoxBlock extends HorizontalDirectionalBlock implements IBE<SetTopBoxBlockEntity>, IWrenchable {

@@ -4,17 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.monitor.MonitorBinding;
 import com.shiningstage.create_shining_stage.monitor.MonitorBlockEntity;
 import com.shiningstage.create_shining_stage.monitor.MonitorSelections;
 import com.shiningstage.create_shining_stage.monitor.MonitorWall;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlock;
 import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
-
 import net.createmod.catnip.math.VoxelShaper;
 
 import net.minecraft.core.BlockPos;

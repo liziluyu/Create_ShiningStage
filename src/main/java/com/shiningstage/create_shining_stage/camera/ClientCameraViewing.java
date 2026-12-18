@@ -7,13 +7,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.StageNetwork;
+import com.shiningstage.create_shining_stage.registry.StageNetwork;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +29,7 @@ public final class ClientCameraViewing {
     private static final Map<CameraSourceKey, UUID> SUBSCRIPTIONS = new LinkedHashMap<>();
     private static final Map<UUID, RemotePose> POSES = new HashMap<>();
     private static List<UUID> lastRequest = List.of();
+    private static List<CameraViewing.Pose> chunkSources = List.of();
     private static ClientLevel level;
     private static int ticks;
     private static boolean receivedSnapshot;
@@ -73,9 +73,18 @@ public final class ClientCameraViewing {
             reset();
             level = minecraft.level;
         }
-        if (level == null || minecraft.player == null || ++ticks % 10 != 0) return;
+        if (level == null || minecraft.player == null) return;
+        ClientCameraPreviews.tick(level);
+        if (++ticks % 10 != 0) return;
         List<UUID> request = List.copyOf(SUBSCRIPTIONS.values());
-        if (!request.isEmpty() || !lastRequest.isEmpty()) StageNetwork.CHANNEL.sendToServer(new CameraViewing.Request(request));
+        if (!request.isEmpty() || !lastRequest.isEmpty()) {
+            List<CameraChunkMask> missing = chunkSources.stream()
+                .filter(pose -> pose.range() > 0 && SUBSCRIPTIONS.keySet().stream()
+                    .anyMatch(source -> pose.cameraId().equals(source.cameraId())))
+                .map(pose -> CameraChunkMask.collect(pose, key -> ClientCameraChunks.needsServer(level, key)))
+                .filter(mask -> !mask.missing().isEmpty()).toList();
+            StageNetwork.CHANNEL.sendToServer(new CameraViewing.Request(request, missing));
+        }
         lastRequest = request;
     }
 
@@ -86,7 +95,8 @@ public final class ClientCameraViewing {
             reset();
             level = current;
         }
-        if (snapshot.updateChunks()) ClientCameraChunks.update(snapshot.chunks());
+        chunkSources = snapshot.allowChunks() ? snapshot.poses() : List.of();
+        ClientCameraPreviews.update(current, snapshot.poses());
         receivedSnapshot = true;
         snapshotTick = current.getGameTime();
         Map<UUID, RemotePose> updated = new HashMap<>();
@@ -112,7 +122,7 @@ public final class ClientCameraViewing {
         // An off marker is control state, not a request to keep its physical camera chunk loaded.
         if (sampled.range() == 0) return sampled;
         ChunkPos center = new ChunkPos(BlockPos.containing(sampled.position()));
-        return level.getChunkSource().getChunk(center.x, center.z, ChunkStatus.FULL, false) != null ? sampled : null;
+        return ClientCameraChunks.lookup(level, center.toLong()) != null ? sampled : null;
     }
 
     static boolean unavailable(UUID id) {
@@ -122,14 +132,16 @@ public final class ClientCameraViewing {
 
     static void reset() {
         if (level != null && !lastRequest.isEmpty() && Minecraft.getInstance().getConnection() != null)
-            StageNetwork.CHANNEL.sendToServer(new CameraViewing.Request(List.of()));
+            StageNetwork.CHANNEL.sendToServer(new CameraViewing.Request(List.of(), List.of()));
         VISIBLE.clear();
         POSES.clear();
         SUBSCRIPTIONS.clear();
         lastRequest = List.of();
+        chunkSources = List.of();
         level = null;
         ticks = 0;
         receivedSnapshot = false;
+        ClientCameraPreviews.clear();
         ClientCameraChunks.clear();
     }
 

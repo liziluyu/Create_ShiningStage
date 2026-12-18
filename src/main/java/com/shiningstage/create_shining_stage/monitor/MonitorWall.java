@@ -10,9 +10,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.ModBlocks;
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
 import com.shiningstage.create_shining_stage.camera.ContraptionEndpointIndex;
+import com.shiningstage.create_shining_stage.registry.ModBlocks;
 import com.shiningstage.create_shining_stage.set_top_box.SetTopBoxBlockEntity;
 
 import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;

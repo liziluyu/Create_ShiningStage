@@ -3,8 +3,8 @@ package com.shiningstage.create_shining_stage.monitor;
 import java.util.List;
 import java.util.UUID;
 
-import com.shiningstage.create_shining_stage.ModBlockEntityTypes;
 import com.shiningstage.create_shining_stage.camera.CameraBlockEntity;
+import com.shiningstage.create_shining_stage.registry.ModBlockEntityTypes;
 
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
